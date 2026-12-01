@@ -17,6 +17,9 @@ struct AccountSettingsView: View, SettingsTab {
     @State private var didCopyKey = false
     @State private var didCopyInfo = false
     @State private var showsDisableProModeDialog = false
+    @State private var showsDeactivateDialog = false
+    @State private var isDeactivating = false
+    @State private var deactivateError: String? = nil
 
     /// Drives the Pro Mode toggle. Turning it off asks for confirmation
     /// before clearing `isPro`; turning it on re-runs the Polar validation
@@ -60,11 +63,22 @@ struct AccountSettingsView: View, SettingsTab {
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
-                        Button("Deactivate Device", role: .destructive) {
-                            deactivateLicense()
+                        if isDeactivating {
+                            ProgressView()
+                                .controlSize(.small)
                         }
+                        Button("Deactivate Device", role: .destructive) {
+                            showsDeactivateDialog = true
+                        }
+                        .disabled(isDeactivating)
                     }
                     .padding(.vertical, 4)
+
+                    if let deactivateError {
+                        Text(deactivateError)
+                            .foregroundColor(.red)
+                            .font(.caption)
+                    }
 
                     HStack(spacing: 8) {
                         Text("License Key")
@@ -308,6 +322,18 @@ struct AccountSettingsView: View, SettingsTab {
         } message: {
             Text("Pro features will be locked until you turn Pro Mode back on.")
         }
+        .confirmationDialog(
+            "Deactivate this Mac?",
+            isPresented: $showsDeactivateDialog,
+            titleVisibility: .visible
+        ) {
+            Button("Deactivate", role: .destructive) {
+                Task { await deactivateLicense() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This frees one of your license's 3 activation slots. Pro features will be locked on this Mac until you activate again.")
+        }
         .task {
             await appState.checkCurrentActivationStatus()
             loadStoredKey()
@@ -435,14 +461,29 @@ struct AccountSettingsView: View, SettingsTab {
         }
     }
 
-    private func deactivateLicense() {
+    /// Deactivates on Polar first; local credentials are only cleared once
+    /// the server confirms, so a failed request doesn't leak the slot.
+    @MainActor
+    private func deactivateLicense() async {
+        isDeactivating = true
+        deactivateError = nil
+        defer { isDeactivating = false }
+
+        guard let (activationId, keyId) = try? getCredentials(),
+              (try? await deactivateKey(key: keyId, activationId: activationId)) == true
+        else {
+            deactivateError = "Unable to delete"
+            return
+        }
+
         do {
             try deleteCredentials()
             appState.isPro = false
             appState.hasValidLicense = false
+            appState.licenseInfo = nil
             storedKey = nil
         } catch {
-            print("Failed to remove credentials from Keychain: \(error)")
+            deactivateError = "Unable to delete"
         }
     }
 }

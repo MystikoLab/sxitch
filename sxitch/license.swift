@@ -169,6 +169,31 @@ func validateKey(key: String, activationId: String) async throws -> Bool {
     return body.status == "granted"
 }
 
+/// Frees this device's activation slot on Polar. Uses the public
+/// customer-portal endpoint (no access token); the key + activation ID are
+/// what authorise it. Returns true on 2xx (Polar answers 204).
+func deactivateKey(key: String, activationId: String) async throws -> Bool {
+    let reqBody = PolarKeyValidateReq(
+        key: key.trimmingCharacters(in: .whitespacesAndNewlines),
+        organizationId: ORGANIZATION_ID,
+        activationId: activationId
+    )
+
+    guard let url = URL(string: "\(POLAR_API_BASE)/deactivate") else {
+        return false
+    }
+
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(reqBody)
+
+    let (_, response) = try await URLSession.shared.data(for: request)
+
+    guard let httpResponse = response as? HTTPURLResponse else { return false }
+    return (200 ... 299).contains(httpResponse.statusCode)
+}
+
 // MARK: - Offline Grace Period
 
 /// How long a successful validation keeps Pro alive while the device can't
