@@ -22,17 +22,18 @@ struct GridAppLayout: View {
         apps.chunkedEvenly(maxPerRow: maxPerRow)
     }
 
-    /// Thumbnail cells are much wider than icons, so with previews on a row
-    /// holds as many as fit across the screen the switcher opens on.
+    /// A row holds at most 10, or fewer if that many wouldn't fit across the
+    /// screen the switcher opens on (wide thumbnails or large icon scales).
     private var maxPerRow: Int {
-        guard let activePreviewWidth else { return 10 }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         let available = (screen?.visibleFrame.width ?? 1440) * WindowPreviewSettings.maxRowWidthFraction
-        // Thumbnail + selection reserve (12 each side) + cell padding (12
-        // each side) + HStack spacing.
-        let cellWidth = activePreviewWidth + 24 + 24 + iconStyle.spacing
-        return min(10, max(1, Int(available / cellWidth)))
+        // Mirrors RunningAppCell's frame: thumbnail + selection reserve (12
+        // each side), or the scaled icon cell; then cell padding (12 each
+        // side) + HStack spacing.
+        let contentWidth = activePreviewWidth.map { $0 + 24 } ?? max(64, 80 * iconStyle.scale)
+        let cellWidth = contentWidth + 24 + iconStyle.spacing
+        return min(10, max(1, Int((available + iconStyle.spacing) / cellWidth)))
     }
 
     var body: some View {
