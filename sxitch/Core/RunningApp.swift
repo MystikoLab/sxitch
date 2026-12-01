@@ -51,6 +51,7 @@ struct RunningApp: SwitchableApp, Equatable {
         let usState = userState.shared
         @AppStorage("appBlacklists") var blacklist: [String] = []
         @AppStorage("prefixStrips") var prefixStrips: [String] = ["microsoft", "adobe"]
+        @AppStorage("dedupePrefixLength") var dedupePrefixLength: Int = dedupeExactValue
         let appRenames = UserDefaults.standard.appRenames
         let processed = NSWorkspace.shared.runningApplications
             .map { app in
@@ -87,24 +88,52 @@ struct RunningApp: SwitchableApp, Equatable {
                 && (!blacklist.contains(app.appName.lowercased()) || !usState.isPro)
         }
 
-        var nameCounts: [String: Int] = [:]
-        for app in filtered {
-            nameCounts[app.appName.lowercased(), default: 0] += 1
+        return dedupe(filtered, prefixLength: dedupePrefixLength).sorted { $0.appName < $1.appName }
+    }
+
+    // MARK: - Deduplication
+
+    /// Slider range for `dedupePrefixLength`. The top value disables prefix
+    /// matching, so only apps with exactly the same name are deduplicated.
+    static let dedupePrefixRange = 3 ... 10
+    static var dedupeExactValue: Int {
+        dedupePrefixRange.upperBound
+    }
+
+    /// The group an app name falls into. Below `dedupeExactValue` this is
+    /// the first `prefixLength` characters of the typed-match key (so case,
+    /// spaces and dashes don't matter); names shorter than that use the
+    /// whole key.
+    static func dedupeKey(for name: String, prefixLength: Int) -> String {
+        let exactKey = name.lowercased()
+        guard prefixLength < dedupeExactValue else { return exactKey }
+        let key = name.typedMatchKey
+        return key.isEmpty ? exactKey : String(key.prefix(prefixLength))
+    }
+
+    /// Prefixes "A - ", "B - ", … onto apps that share a dedupe key. Letters
+    /// are assigned in alphabetical order of name within each group; apps
+    /// with identical names keep their original relative order.
+    static func dedupe(_ apps: [RunningApp], prefixLength: Int) -> [RunningApp] {
+        var groups: [String: [Int]] = [:]
+        for (index, app) in apps.enumerated() {
+            groups[dedupeKey(for: app.appName, prefixLength: prefixLength), default: []].append(index)
         }
 
-        var nameCounters: [String: Int] = [:]
-        let deduped = filtered.map { app -> RunningApp in
-            var app = app
-            let key = app.appName.lowercased()
-            if nameCounts[key]! > 1 {
-                let index = nameCounters[key, default: 0]
-                nameCounters[key] = index + 1
-                app.appName = "\(letterForIndex(index)) - \(app.appName)"
+        var result = apps
+        for indices in groups.values where indices.count > 1 {
+            let ordered = indices.sorted { lhs, rhs in
+                switch apps[lhs].appName.localizedCaseInsensitiveCompare(apps[rhs].appName) {
+                case .orderedAscending: true
+                case .orderedDescending: false
+                case .orderedSame: lhs < rhs
+                }
             }
-            return app
+            for (letterIndex, appIndex) in ordered.enumerated() {
+                result[appIndex].appName = "\(letterForIndex(letterIndex)) - \(apps[appIndex].appName)"
+            }
         }
-
-        return deduped.sorted { $0.appName < $1.appName }
+        return result
     }
 
     func performAction(action: AppMode) {
