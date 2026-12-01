@@ -11,6 +11,7 @@ enum SettingsSearchIndex {
         // General › Management & Rules
         SettingsSearchEntry(tabID: "management", title: "Blacklist Apps", keywords: ["exclude", "hide apps", "filter"]),
         SettingsSearchEntry(tabID: "management", title: "Strip Prefixes", keywords: ["prefix", "microsoft", "adobe"]),
+        SettingsSearchEntry(tabID: "management", title: "Deduplication", keywords: ["duplicate", "dedupe", "same name", "similar names", "letter prefix"]),
         SettingsSearchEntry(tabID: "management", title: "App name override", keywords: ["rename", "alias"]),
         SettingsSearchEntry(tabID: "management", title: "Window Picker", keywords: ["window picker", "multiple windows", "drill down"]),
 

@@ -8,6 +8,8 @@ struct ManagementRulesSettingsView: View, SettingsTab {
     @AppStorage("appBlacklists") var blacklist: [String] = []
     @AppStorage("prefixStrips") var prefixStrip: [String] = ["microsoft", "adobe"]
     @AppStorage("windowPickerEnabled") private var windowPickerEnabled: Bool = true
+    @AppStorage("dedupePrefixLength") private var dedupePrefixLength: Int = RunningApp.dedupeExactValue
+    @State private var isAdjustingDedupe = false
 
     private var appState = userState.shared
     @State private var openApps = RunningApp.fetchRunningApps()
@@ -36,6 +38,39 @@ struct ManagementRulesSettingsView: View, SettingsTab {
                 infoText: "Leading words are removed from app names before matching, so \"Microsoft Word\" becomes \"Word\" and typing W finds it.",
                 items: $prefixStrip
             )
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Match first")
+                        SettingInfoTip(
+                            text: "Apps whose names start with the same characters get letter prefixes (\"A - Safari\", \"B - Safari Technology Preview\") so each can be picked by typing. Case, spaces and dashes are ignored. The maximum only deduplicates apps with exactly the same name."
+                        )
+                        Spacer()
+                        Text(dedupeLabel)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(
+                        value: dedupeSliderValue,
+                        in: Double(RunningApp.dedupePrefixRange.lowerBound) ... Double(RunningApp.dedupePrefixRange.upperBound),
+                        step: 1
+                    ) { editing in
+                        isAdjustingDedupe = editing
+                        if !editing {
+                            performHaptic(.generic)
+                        }
+                    }
+                    .onChange(of: dedupePrefixLength) { _, _ in
+                        guard isAdjustingDedupe else { return }
+                        performHaptic(.alignment)
+                    }
+                }
+            } header: {
+                InfoTipHeader(
+                    title: "Deduplication",
+                    tip: "Controls how similar two app names must be before they're told apart with letter prefixes."
+                )
+            }
             Section {
                 HStack {
                     InfoTipHeader(
@@ -120,6 +155,23 @@ struct ManagementRulesSettingsView: View, SettingsTab {
             // keep the rules list in sync without reopening Settings.
             appRenames = UserDefaults.standard.appRenames
         }
+    }
+
+    private var dedupeSliderValue: Binding<Double> {
+        Binding(
+            get: { Double(dedupePrefixLength) },
+            set: { dedupePrefixLength = Int($0.rounded()) }
+        )
+    }
+
+    private var dedupeLabel: String {
+        dedupePrefixLength >= RunningApp.dedupeExactValue
+            ? "Exact name"
+            : "\(dedupePrefixLength) characters"
+    }
+
+    private func performHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     private func addAppRename() {
