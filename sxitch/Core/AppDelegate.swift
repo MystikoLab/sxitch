@@ -85,8 +85,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func windowConfig() {
         window.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 100)
 
+        // `.fullScreenAuxiliary` lets the panel appear over a full-screen app's
+        // Space; without it the summon orders the panel "visible" but nothing is
+        // drawn, and the tap then swallows keystrokes meant for that app.
         window.collectionBehavior = [
             .canJoinAllSpaces,
+            .fullScreenAuxiliary,
         ]
     }
 
@@ -252,6 +256,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var isClosingAnimated = false
+    /// Set by the event tap when typing narrows to a single match, cleared once
+    /// the (async) pick has run. Keys typed in between belong to the app being
+    /// switched to, not to the picker.
+    var tapPickPending = false
     private var isOpenAnimating = false
     /// Final placement snapshotted by `prepareOpenAnimation` for animated
     /// styles that temporarily offset the window (slide).
@@ -291,6 +299,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// instead of the previous summon's size re-centering on screen.
     func presentSwitcher(makeKey: Bool = false) {
         pendingPresentation?.cancel()
+        tapPickPending = false
         // A mode resize still waiting to run would race the summon's sizing.
         pendingModeResize?.cancel()
         pendingModeResize = nil
@@ -1865,14 +1874,23 @@ extension AppDelegate {
         // app list, the window picker has nothing to queue into.
         let multiOpenTyping =
             type == .keyDown && appState.drillDownApp == nil && onlyMultiOpenModifierHeld(flags)
-        if window.isVisible, flags == CGEventFlags(rawValue: 256) || multiOpenTyping {
+        // Once a pick is underway or the close animation has started, the panel is
+        // still `isVisible` but no longer the typing target: swallowing keys here
+        // ate the first characters typed into the app just switched to.
+        let acceptsTyping = window.isVisible && !isClosingAnimated && !tapPickPending
+        if acceptsTyping, flags == CGEventFlags(rawValue: 256) || multiOpenTyping {
+            // The tap's run loop source lives on the main run loop, so `appState` is
+            // updated synchronously here. Deferring it with `DispatchQueue.main.async`
+            // let the next keystroke arrive before the update ran and get matched
+            // against the stale `typed` (e.g. "a" instead of "sa"), which then failed
+            // to match and was swallowed — fast typing lost letters whenever the main
+            // thread was busy.
+            assert(Thread.isMainThread)
             // Backspace: remove the last typed character so a typo doesn't force
             // Escape + full retype.
             if keyCode == 51, !appState.typed.isEmpty {
-                DispatchQueue.main.async {
-                    let removed = self.appState.typed.removeLast()
-                    self.appState.depth = max(0, self.appState.depth - String(removed).count)
-                }
+                let removed = appState.typed.removeLast()
+                appState.depth = max(0, appState.depth - String(removed).count)
                 return nil
             }
             // The modifier changes what the key produces (⇧1 is "!", ⌥a is
@@ -1904,7 +1922,9 @@ extension AppDelegate {
                     }
                     if matchingWindows.count == 1 {
                         let theme = ModeTheme.theme(for: appState.mode)
+                        tapPickPending = true
                         DispatchQueue.main.async {
+                            self.tapPickPending = false
                             theme.windowAction(matchingWindows[0])
                             Haptics.perform(.switchApp)
                             self.appState.depth = 0
@@ -1915,10 +1935,8 @@ extension AppDelegate {
                         }
                         return nil
                     }
-                    DispatchQueue.main.async {
-                        self.appState.typed = candidate
-                        self.appState.depth += pickerChar.count
-                    }
+                    appState.typed = candidate
+                    appState.depth += pickerChar.count
                     return nil
                 }
 
@@ -1931,15 +1949,15 @@ extension AppDelegate {
                 }
                 if matchingNames.count == 1 {
                     let name = matchingNames[0]
+                    tapPickPending = true
                     DispatchQueue.main.async {
+                        self.tapPickPending = false
                         self.pickApp(named: name, multiOpenHeld: multiOpenTyping)
                     }
                     return nil
                 }
-                DispatchQueue.main.async {
-                    self.appState.typed = candidate
-                    self.appState.depth += pickerChar.count
-                }
+                appState.typed = candidate
+                appState.depth += pickerChar.count
                 return nil
             }
         }
