@@ -64,6 +64,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let cacheLock = NSLock()
     private var cachedAppNames: [String] = []
     private var cachedDrillWindows: [WindowInfo] = []
+    /// Running apps hold to switch cycles through, in panel order. Empty while it is off.
+    private var cachedHoldCandidates: [HoldSwitchCandidate] = []
+    private var cachedFrontmostPID: Int32 = 0
+
+    // Hold to switch session, touched only on the event-tap thread (like
+    // `heldModifierKeyCodes`). A session runs from chord down to chord up.
+    private var holdChordDown = false
+    private var holdLetterPressed = false
+    private var holdPanelWasVisible = false
+    private var holdCycle: HoldSwitchCycle?
+    /// Chord families captured at chord down, to check each key's own flags.
+    private var holdChordFamilies: [Int] = []
+    /// The app this session last switched to; it is frontmost from then on,
+    /// while the cached frontmost pid still names the app from chord down.
+    private var holdFrontmostPID: Int32?
+    /// The entry this session switched to, re-applied after a late present
+    /// resets the panel selection. Main thread.
+    private var holdSelectedName: String?
+    /// The delayed summon a session started, cancelled on main if the session
+    /// ends with a switch before it ran.
+    private var pendingHoldPresent: DispatchWorkItem?
 
     var proState = userState.shared
 
@@ -242,6 +263,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             MultiOpenSettings.enabledKey: true,
             MultiOpenSettings.modifierKey: MultiOpenModifier.shift.rawValue,
             MultiOpenSettings.orderKey: MultiOpenOrder.lastOnTop.rawValue,
+            HoldSwitchSettings.enabledKey: false,
+            HoldSwitchSettings.showPanelKey: true,
+            HoldSwitchSettings.cycleKey: true,
         ])
         if #available(macOS 26.0, *) {
             UserDefaults.standard.register(defaults: [
@@ -732,10 +756,136 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func refreshTapCaches() {
         let names = currentAppNames()
         let windows = appState.drillDownApp.map { fetchWindowsForApp($0) } ?? []
+        let holdCandidates: [HoldSwitchCandidate] = HoldSwitchSettings.enabled
+            ? RunningApp.fetchRunningApps().map { app in
+                let entryName = app.appName.lowercased()
+                return HoldSwitchCandidate(
+                    entryName: entryName,
+                    matchName: HoldSwitch.matchName(forEntry: entryName),
+                    pid: app.app.processIdentifier
+                )
+            }
+            : []
+        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         cacheLock.lock()
         cachedAppNames = names
         cachedDrillWindows = windows
+        cachedHoldCandidates = holdCandidates
+        cachedFrontmostPID = frontmostPID
         cacheLock.unlock()
+    }
+
+    private func tapHoldCandidates() -> (candidates: [HoldSwitchCandidate], frontmostPID: Int32) {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return (cachedHoldCandidates, cachedFrontmostPID)
+    }
+
+    // MARK: Hold to switch
+
+    /// Hold to switch is on and the summon hotkey can be held for it.
+    private var holdSwitchActive: Bool {
+        HoldSwitchSettings.enabled
+            && HoldSwitchSettings.available(
+                summonKeycode: UserDefaults.standard.integer(forKey: "hotkey_keycode"),
+                summonFamilies: parseModifierConfig().map(\.family)
+            )
+    }
+
+    /// Chord down. Tap thread. The panel shows as usual (unless hidden while
+    /// held); a panel that was already open stays until the chord is released.
+    private func beginHoldSession() {
+        holdChordDown = true
+        holdLetterPressed = false
+        holdCycle = nil
+        holdChordFamilies = parseModifierConfig().map(\.family)
+        holdFrontmostPID = nil
+        let panelWasVisible = window.isVisible
+        holdPanelWasVisible = panelWasVisible
+        let showPanel = HoldSwitchSettings.showPanel
+        DispatchQueue.main.async {
+            // Switching apps would otherwise close the panel under the held chord.
+            self.suppressActiveAppCheck = true
+            self.holdSelectedName = nil
+            self.refreshTapCaches()
+            guard !panelWasVisible, showPanel else { return }
+            let present = DispatchWorkItem {
+                self.pendingHoldPresent = nil
+                self.reapplyWindowBehavior()
+                self.presentSwitcher()
+                Haptics.perform(.showUp)
+                // Showing resets the selection; keep the app a fast letter
+                // already switched to highlighted.
+                DispatchQueue.main.async {
+                    if let name = self.holdSelectedName {
+                        self.appState.selectedName = name
+                    }
+                }
+            }
+            self.pendingHoldPresent = present
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: present)
+        }
+    }
+
+    /// Chord up. Tap thread. After a letter the panel closes; after a bare
+    /// tap it stays open for release-then-type, or closes if it was open.
+    private func endHoldSession() {
+        let letterPressed = holdLetterPressed
+        let panelWasVisible = holdPanelWasVisible
+        let showPanel = HoldSwitchSettings.showPanel
+        holdChordDown = false
+        holdLetterPressed = false
+        holdCycle = nil
+        holdFrontmostPID = nil
+        DispatchQueue.main.async {
+            self.suppressActiveAppCheck = false
+            self.holdSelectedName = nil
+            if letterPressed || panelWasVisible {
+                self.pendingHoldPresent?.cancel()
+                self.pendingHoldPresent = nil
+                if self.window.isVisible {
+                    self.closeWindow()
+                }
+            } else if !showPanel {
+                self.reapplyWindowBehavior()
+                self.presentSwitcher()
+                Haptics.perform(.showUp)
+            }
+        }
+    }
+
+    /// A typeable key while the chord is held. Tap thread, caches only.
+    private func holdSwitchKeyDown(raw: String, isRepeat: Bool) {
+        // Holding the key down must not race through every match.
+        guard !isRepeat else { return }
+        let mapped = proState.isPro ? (UserDefaults.standard.keyOverrides[raw] ?? raw) : raw
+        guard let letter = mapped.first, !letter.isTypedMatchSeparator else { return }
+        holdLetterPressed = true
+        let (candidates, cachedFrontmost) = tapHoldCandidates()
+        let frontmostPID = holdFrontmostPID ?? cachedFrontmost
+        guard let cycle = HoldSwitch.next(
+            letter: letter,
+            matchNames: candidates.map(\.matchName),
+            frontmostIndex: candidates.firstIndex { $0.pid == frontmostPID },
+            previous: holdCycle,
+            cycleOnRepeat: HoldSwitchSettings.cycleOnRepeat
+        ) else { return }
+        holdCycle = cycle
+        let candidate = candidates[cycle.index]
+        holdFrontmostPID = candidate.pid
+        DispatchQueue.main.async { self.holdSwitchActivate(candidate) }
+    }
+
+    /// Brings the candidate forward as a normal-mode switch (alert included),
+    /// skipping the window picker, and highlights it in the panel. Main thread.
+    func holdSwitchActivate(_ candidate: HoldSwitchCandidate) {
+        guard let entry = RunningApp.fetchRunningApps().first(where: {
+            $0.app.processIdentifier == candidate.pid
+        }) else { return }
+        ModeTheme.normal.appAction(entry)
+        Haptics.perform(.switchApp)
+        appState.selectedName = candidate.entryName
+        holdSelectedName = candidate.entryName
     }
 
     private func tapAppNames() -> [String] {
@@ -1541,7 +1691,7 @@ extension AppDelegate {
             .merge(with: didTerminate)
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, self.window.isVisible else { return }
+                guard let self, self.window.isVisible || HoldSwitchSettings.enabled else { return }
                 self.refreshTapCaches()
             }
             .store(in: &cancellables)
@@ -1655,6 +1805,10 @@ extension AppDelegate {
         // events; drop it rather than fire a batch at some later key-up.
         multiOpenWasHeld = false
         DispatchQueue.main.async { self.appState.multiOpenQueue = [] }
+        // Same for the chord release that ends a hold to switch session.
+        if holdChordDown {
+            endHoldSession()
+        }
         CGEvent.tapEnable(tap: tap, enable: true)
     }
 
@@ -1743,6 +1897,22 @@ extension AppDelegate {
             multiOpenWasHeld = multiOpenHeld
         }
 
+        // Hold to switch: a typeable key while the chord is held switches
+        // apps and never reaches the app in front, even with no match.
+        if type == .keyDown, holdChordDown,
+           !HoldSwitch.chordHeld(flagsRaw: flags.rawValue, families: holdChordFamilies)
+        {
+            // The chord's release was missed; never hijack plain typing.
+            endHoldSession()
+        }
+        if type == .keyDown, holdChordDown, let raw = unmodifiedCharacter(keyCode: keyCode) {
+            holdSwitchKeyDown(
+                raw: raw,
+                isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            )
+            return nil
+        }
+
         if keyCode == 53, window.isVisible {
             DispatchQueue.main.async {
                 if !self.appState.multiOpenQueue.isEmpty {
@@ -1770,13 +1940,13 @@ extension AppDelegate {
             return nil
         }
         // Both branches touch AppKit, which must not happen on the tap's thread.
-        if window.isVisible, flags.contains(.maskCommand), keyCode == 43 {
+        if window.isVisible, !holdChordDown, flags.contains(.maskCommand), keyCode == 43 {
             DispatchQueue.main.async {
                 self.closeWindow()
                 NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
             }
             return nil
-        } else if window.isVisible, flags.contains(.maskCommand), keyCode == 12 {
+        } else if window.isVisible, !holdChordDown, flags.contains(.maskCommand), keyCode == 12 {
             DispatchQueue.main.async {
                 NSApp.terminate(nil)
             }
@@ -1846,6 +2016,10 @@ extension AppDelegate {
                     return nil
                 }
                 allModifiersHeldPreviously = true
+                if holdSwitchActive {
+                    beginHoldSession()
+                    return nil
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     if self.window.isVisible {
                         self.closeWindow()
@@ -1858,6 +2032,9 @@ extension AppDelegate {
                 return nil
             } else if !allHeld {
                 allModifiersHeldPreviously = false
+                if holdChordDown {
+                    endHoldSession()
+                }
             }
         }
 

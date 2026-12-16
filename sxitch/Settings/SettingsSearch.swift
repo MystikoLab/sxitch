@@ -20,6 +20,7 @@ enum SettingsSearchIndex {
         SettingsSearchEntry(tabID: "keyboard", title: "Mode Hotkeys", keywords: ["hide mode", "quit mode", "normal mode"]),
         SettingsSearchEntry(tabID: "keyboard", title: "App Launch Hotkeys", keywords: ["launch", "open app"]),
         SettingsSearchEntry(tabID: "keyboard", title: "Key Overrides", keywords: ["remap", "keys", "custom"]),
+        SettingsSearchEntry(tabID: "keyboard", title: "Hold to switch", keywords: ["rcmd", "hold", "cycle", "letter", "quick switch"]),
 
         // General › App
         SettingsSearchEntry(tabID: "app", title: "Tab based navigation", keywords: ["keyboard navigation", "tab", "arrow keys", "enter", "return", "selection"]),
