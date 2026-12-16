@@ -51,6 +51,7 @@ struct KeyboardSettingsView: View, SettingsTab {
                 )
             }
             MultiOpenSettingsSection()
+            HoldSwitchSettingsSection()
             AppHotkeySettingsView()
             Section {
                 HStack {
@@ -190,6 +191,45 @@ struct MultiOpenSettingsSection: View {
             InfoTipHeader(
                 title: "Multi-open",
                 tip: "Hold the modifier while the switcher is open and pick apps by typing, Return or clicking. Release it to run the current mode's action on all of them in the order picked. Picking an app again removes it; Escape clears the selection."
+            )
+        }
+    }
+}
+
+struct HoldSwitchSettingsSection: View {
+    @AppStorage(HoldSwitchSettings.enabledKey) private var enabled = false
+    @AppStorage(HoldSwitchSettings.showPanelKey) private var showPanel = true
+    @AppStorage(HoldSwitchSettings.cycleKey) private var cycleOnRepeat = true
+    @AppStorage("hotkey_keycode") private var summonKeycode = 256
+    @AppStorage("hotkey_modifier_config") private var summonConfig: String = "1:right"
+
+    private var available: Bool {
+        HoldSwitchSettings.available(
+            summonKeycode: summonKeycode,
+            summonFamilies: MultiOpenSettings.summonFamilies(from: summonConfig)
+        )
+    }
+
+    var body: some View {
+        Section {
+            Toggle("Enable hold to switch", isOn: $enabled)
+                .disabled(!available)
+            Toggle("Show switcher while held", isOn: $showPanel)
+                .disabled(!available || !enabled)
+            Toggle("Cycle on repeat", isOn: $cycleOnRepeat)
+                .disabled(!available || !enabled)
+            if !available {
+                Label(
+                    "Hold to switch needs a modifier-only switcher hotkey without Caps Lock.",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
+            }
+        } header: {
+            InfoTipHeader(
+                title: "Hold to switch",
+                tip: "Hold the switcher hotkey and press a letter to switch to the first running app starting with it. Press the letter again to cycle through the others. Releasing the hotkey closes the switcher. While on, the hotkey plus a letter no longer reaches other apps."
             )
         }
     }
