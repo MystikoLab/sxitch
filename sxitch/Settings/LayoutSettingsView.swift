@@ -69,8 +69,7 @@ struct LayoutSettingsView: View, SettingsTab {
                 HStack {
                     Text("Window Position")
                     SettingInfoTip(
-                        text:
-                        "Where the switcher panel appears on screen. Dragging the switcher anywhere sets a Custom position (Pro)."
+                        text: "Where the switcher panel appears on screen. Dragging the switcher anywhere sets a Custom position (Pro)."
                     )
                     Spacer()
                     Picker("Window Position", selection: $windowPosition) {

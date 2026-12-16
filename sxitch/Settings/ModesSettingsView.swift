@@ -17,8 +17,8 @@ struct AllModesSettingsView: View, SettingsTab {
     /// `SettingsView`).
     var onOpenMode: ((UUID) -> Void)? = nil
 
-    private var modesModel = CustomModesModel.shared
-    private var usState = userState.shared
+    private let modesModel = CustomModesModel.shared
+    private let usState = userState.shared
 
     private var modes: [CustomMode] {
         modesModel.modes
@@ -186,8 +186,8 @@ struct ModeSettingsPage: View {
     let modeID: UUID
     var onBack: () -> Void
 
-    private var modesModel = CustomModesModel.shared
-    private var usState = userState.shared
+    private let modesModel = CustomModesModel.shared
+    private let usState = userState.shared
 
     @State private var showSymbolPicker = false
     @State private var imageTargetAppID: UUID?
@@ -413,8 +413,7 @@ struct ModeSettingsPage: View {
         panel.canChooseFiles = true
         panel.prompt = "Choose Image"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            guard let target = imageTargetAppID else { return }
+            guard response == .OK, let url = panel.url, let target = imageTargetAppID else { return }
             setImageIcon(from: url, forAppID: target, mode: mode)
         }
     }

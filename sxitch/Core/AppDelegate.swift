@@ -467,11 +467,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let style = SwitcherAnimation.current
 
-        guard SwitcherAnimation.enabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            window.orderOut(nil)
-            return
-        }
-        guard !isClosingAnimated else {
+        guard SwitcherAnimation.enabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !isClosingAnimated else {
             window.orderOut(nil)
             return
         }
@@ -598,10 +594,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: "Cancel")
             let response = alert.runModal()
 
-            if response == .alertFirstButtonReturn {
-                if let sxitchUrl = URL(string: "https://sxitch.app/#download") {
-                    NSWorkspace.shared.open(sxitchUrl)
-                }
+            if response == .alertFirstButtonReturn, let sxitchUrl = URL(string: "https://sxitch.app/#download") {
+                NSWorkspace.shared.open(sxitchUrl)
             }
 
             return
@@ -631,8 +625,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             // App-launch hotkeys are Pro-only. The handler is registered regardless so the
             // shortcut stays claimed and survives the async licence check, but it only acts
             // once a licence is present.
-            guard let self, self.proState.isPro else { return }
-            guard let url = URL(string: bundleURL) else { return }
+            guard let self, self.proState.isPro, let url = URL(string: bundleURL) else { return }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: config)
@@ -1382,9 +1375,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleWindowMoveTrackingGates() -> Bool {
-        guard !suppressMoveSaving else { return false }
-        guard window.isVisible else { return false }
-        guard !isOpenAnimating, !isClosingAnimated, !isModeResizeAnimating else { return false }
+        guard !suppressMoveSaving, window.isVisible, !isOpenAnimating, !isClosingAnimated, !isModeResizeAnimating else { return false }
         return true
     }
 
@@ -1492,10 +1483,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Get Sxitch Pro")
         alert.addButton(withTitle: "Cancel")
         let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            if let sxitchUrl = URL(string: "https://sxitch.app/#download") {
-                NSWorkspace.shared.open(sxitchUrl)
-            }
+        if response == .alertFirstButtonReturn, let sxitchUrl = URL(string: "https://sxitch.app/#download") {
+            NSWorkspace.shared.open(sxitchUrl)
         }
     }
 }

@@ -14,7 +14,7 @@ struct ContentView: View {
     @AppStorage("pinned_app_urls") var pinnedAppURLs: [String] = []
     @AppStorage("layoutStyle") var layoutStyle: String = "grid"
     @AppStorage("showPickerUi") private var showUi = true
-    private var iconSettings = IconStyleSettings()
+    var iconSettings = IconStyleSettings()
 
     @ObservedObject var appState: AppState
     @State private var drillDownWindows: [WindowInfo] = []
@@ -69,10 +69,8 @@ struct ContentView: View {
             if let selected = appState.selectedName, !filteredDrillWindows.contains(where: { $0.title == selected }) {
                 appState.selectedName = filteredDrillWindows.first?.title
             }
-        } else {
-            if let selected = appState.selectedName, !filteredEntries.contains(where: { $0.appName.lowercased() == selected }) {
-                appState.selectedName = filteredEntries.first?.appName.lowercased()
-            }
+        } else if let selected = appState.selectedName, !filteredEntries.contains(where: { $0.appName.lowercased() == selected }) {
+            appState.selectedName = filteredEntries.first?.appName.lowercased()
         }
     }
 
@@ -321,8 +319,7 @@ struct ContentView: View {
         var modes = CustomModeStore.load()
         guard let modeIndex = modes.firstIndex(where: { mode in
             mode.apps.contains(where: { $0.id == entryID })
-        }) else { return }
-        guard let appIndex = modes[modeIndex].apps.firstIndex(where: { $0.id == entryID }) else { return }
+        }), let appIndex = modes[modeIndex].apps.firstIndex(where: { $0.id == entryID }) else { return }
         if modes[modeIndex].apps[appIndex].displayName == newName {
             return
         }

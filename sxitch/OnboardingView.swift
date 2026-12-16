@@ -375,8 +375,7 @@ struct PermissionsPage: View {
                     action: {
                         NSWorkspace.shared.open(
                             URL(
-                                string:
-                                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
                             )!
                         )
                     }
@@ -720,7 +719,7 @@ struct LicensePage: View {
     var accent: Color
     var onSkip: () -> Void = {}
 
-    private var appState = userState.shared
+    private let appState = userState.shared
     @State private var licenseKey = ""
     @State private var isActivating = false
     @State private var errorMessage: String?

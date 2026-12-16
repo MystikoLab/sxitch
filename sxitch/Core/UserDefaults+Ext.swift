@@ -28,10 +28,8 @@ extension UserDefaults {
             if let arr = object(forKey: "pinned_app_urls") as? [String] {
                 return arr
             }
-            if let raw = string(forKey: "pinned_app_urls") {
-                if let arr = [String](rawValue: raw) {
-                    return arr
-                }
+            if let raw = string(forKey: "pinned_app_urls"), let arr = [String](rawValue: raw) {
+                return arr
             }
             return []
         }
