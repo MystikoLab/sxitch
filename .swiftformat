@@ -1,3 +1,7 @@
 # SwiftFormat configuration
-# Uses default rules; pin SwiftFormat version used by humans & CI (0.62.x).
+# Uses default rules. CI pins SwiftFormat 0.64.8 (.github/workflows/pr.yml);
+# use the same version locally, older versions are refused.
 --swift-version 5.0
+--minversion 0.64.8
+# Local build products (make puts DerivedData here), not our sources.
+--exclude build

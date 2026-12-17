@@ -83,8 +83,7 @@ struct AccountSettingsView: View, SettingsTab {
                     HStack(spacing: 8) {
                         Text("License Key")
                         SettingInfoTip(
-                            text:
-                            "Hover the key to reveal it and show the copy button; click the key or the button to copy. It is stored in this Mac's Keychain, and each key covers up to 3 Macs."
+                            text: "Hover the key to reveal it and show the copy button; click the key or the button to copy. It is stored in this Mac's Keychain, and each key covers up to 3 Macs."
                         )
                         Spacer()
                         Button {
@@ -160,8 +159,7 @@ struct AccountSettingsView: View, SettingsTab {
                         HStack {
                             Text("Activations")
                             SettingInfoTip(
-                                text:
-                                "Number of devices this license has been activated on."
+                                text: "Number of devices this license has been activated on."
                             )
                             Spacer()
                             Text("\(info.activationsUsed) of \(info.activationLimit)")
