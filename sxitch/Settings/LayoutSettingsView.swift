@@ -13,6 +13,9 @@ struct LayoutSettingsView: View, SettingsTab {
     @AppStorage(WindowPreviewSettings.enabledKey) private var previewsEnabled = false
     @AppStorage(WindowPreviewSettings.sizeKey) private var previewSize = WindowPreviewSize.medium.rawValue
 
+    @AppStorage(SwatchSettings.showHeaderKey) private var swatchShowHeader = true
+    @AppStorage(SwatchSettings.orderKey) private var swatchOrder: SwatchOrder = .alphabetical
+
     private var appState = userState.shared
     @State private var screenRecordingGranted: Bool = CGPreflightScreenCaptureAccess()
 
@@ -56,6 +59,20 @@ struct LayoutSettingsView: View, SettingsTab {
                     ) {
                         layoutStyle = "scrollList"
                     }
+                    LayoutShowcaseCard(
+                        style: LayoutStyle.arc, label: "Arc",
+                        isSelected: layoutStyle == LayoutStyle.arc,
+                        apps: sampleApps, wallpaperURL: wallpaperURL
+                    ) {
+                        layoutStyle = LayoutStyle.arc
+                    }
+                    LayoutShowcaseCard(
+                        style: LayoutStyle.swatches, label: "Swatches",
+                        isSelected: layoutStyle == LayoutStyle.swatches,
+                        apps: sampleApps, wallpaperURL: wallpaperURL
+                    ) {
+                        layoutStyle = LayoutStyle.swatches
+                    }
                 }
                 .padding(.vertical, 4)
             } header: {
@@ -63,6 +80,10 @@ struct LayoutSettingsView: View, SettingsTab {
                     title: "Layout",
                     tip: "How apps are arranged inside the switcher panel. Previews use real running apps and your desktop wallpaper."
                 )
+            }
+
+            if layoutStyle == LayoutStyle.swatches {
+                swatchesSection
             }
 
             Section {
@@ -104,6 +125,31 @@ struct LayoutSettingsView: View, SettingsTab {
             screenRecordingGranted = CGPreflightScreenCaptureAccess()
             loadWallpaper()
             loadSampleApps()
+        }
+    }
+
+    private var swatchesSection: some View {
+        Section {
+            Toggle("Show key", isOn: $swatchShowHeader)
+            HStack {
+                Text("Swatch Order")
+                SettingInfoTip(
+                    text: "Alphabetical sorts swatches by letter. App Order places them by their first app, following the switcher's own list: the order you set in a custom mode, with pinned apps that aren't running last elsewhere."
+                )
+                Spacer()
+                Picker("Swatch Order", selection: $swatchOrder) {
+                    ForEach(SwatchOrder.allCases, id: \.self) { order in
+                        Text(order.displayName).tag(order)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+        } header: {
+            InfoTipHeader(
+                title: "Swatches",
+                tip: "Apps are grouped by their first letter, with small letters sharing a swatch so there are never more than five. As you type, they regroup by the letter to press next."
+            )
         }
     }
 
@@ -241,7 +287,7 @@ struct PreviewSwitchableApp: SwitchableApp {
 
 // MARK: - Showcase card
 
-/// Wallpaper-backed preview of one of the four layouts, rendered with the
+/// Wallpaper-backed preview of one of the layouts, rendered with the
 /// real layout views at a fit-to-card scale. Clicking the card selects it.
 struct LayoutShowcaseCard: View {
     let style: String
@@ -261,6 +307,8 @@ struct LayoutShowcaseCard: View {
         case "list": CGSize(width: 170, height: 162)
         case "circle": CGSize(width: 420, height: 420)
         case "scrollList": CGSize(width: 170, height: 220)
+        case LayoutStyle.arc: CGSize(width: 470, height: 230)
+        case LayoutStyle.swatches: CGSize(width: 205, height: 250)
         default: CGSize(width: 400, height: 130)
         }
     }
@@ -315,10 +363,10 @@ struct LayoutShowcaseCard: View {
     }
 
     /// The panel material behind the layout, matching how the real switcher
-    /// draws it (Circle floats free over the wallpaper).
+    /// draws it (some layouts float free over the wallpaper).
     @ViewBuilder
     private var panel: some View {
-        if style == "circle" {
+        if LayoutStyle.floatsFree(style) {
             layoutContent
         } else {
             layoutContent
@@ -341,6 +389,10 @@ struct LayoutShowcaseCard: View {
             CircleAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: nil)
         case "scrollList":
             ScrollableListAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: nil)
+        case LayoutStyle.arc:
+            ArcAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: nil)
+        case LayoutStyle.swatches:
+            SwatchesAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: nil)
         default:
             GridAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: nil)
         }

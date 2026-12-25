@@ -643,7 +643,7 @@ struct TutorialLayoutPage: View {
                     .frame(maxWidth: 440)
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 LayoutPreviewCard(style: "grid", label: "Grid", isSelected: layoutStyle == "grid", slotTint: .white) {
                     layoutStyle = "grid"
                 }
@@ -655,6 +655,12 @@ struct TutorialLayoutPage: View {
                 }
                 LayoutPreviewCard(style: "scrollList", label: "Scrollable List", isSelected: layoutStyle == "scrollList", slotTint: .white) {
                     layoutStyle = "scrollList"
+                }
+                LayoutPreviewCard(style: LayoutStyle.arc, label: "Arc", isSelected: layoutStyle == LayoutStyle.arc, slotTint: .white) {
+                    layoutStyle = LayoutStyle.arc
+                }
+                LayoutPreviewCard(style: LayoutStyle.swatches, label: "Swatches", isSelected: layoutStyle == LayoutStyle.swatches, slotTint: .white) {
+                    layoutStyle = LayoutStyle.swatches
                 }
             }
             .padding(.vertical, 4)

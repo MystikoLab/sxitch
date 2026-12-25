@@ -82,7 +82,7 @@ struct AppSettingsView: View, SettingsTab {
                 HStack {
                     Toggle("Directional arrow keys", isOn: $smartArrowNavigation)
                     SettingInfoTip(
-                        text: "Arrow keys move to the app that's visually in that direction: Up and Down jump between rows in the grid, Left and Right between columns in the list, and every arrow follows the layout in radial view. When off, Up and Left step backwards and Down and Right step forwards, like Tab."
+                        text: "Arrow keys move to the app that's visually in that direction: Up and Down jump between rows in the grid, Left and Right between columns in the list, and every arrow follows the layout in the Circle, Arc and Swatches layouts. When off, Up and Left step backwards and Down and Right step forwards, like Tab."
                     )
                 }
                 .disabled(!tabBasedNavigation)
