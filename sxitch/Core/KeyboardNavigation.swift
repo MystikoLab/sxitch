@@ -44,9 +44,14 @@ enum KeyboardNavigationSettings {
 /// draws it, so arrow keys can move spatially instead of through the flat
 /// list.
 struct NavigationLayout: Equatable {
-    /// Item centers in the `navigationSpace` coordinate space, keyed by the
+    /// Item frames in the `navigationSpace` coordinate space, keyed by the
     /// same names `AppState.selectedName` uses.
-    var points: [String: CGPoint] = [:]
+    var frames: [String: CGRect] = [:] {
+        didSet { points = frames.mapValues { CGPoint(x: $0.midX, y: $0.midY) } }
+    }
+
+    /// Centers of `frames`.
+    private(set) var points: [String: CGPoint] = [:]
     /// The axis the flat list flows along (rows in a grid, columns in a
     /// list). Arrows on this axis step linearly so they keep reading order
     /// and roll over into the next row/column; arrows on the other axis jump
@@ -56,7 +61,7 @@ struct NavigationLayout: Equatable {
     static let coordinateSpace = "switcherNavigation"
 
     /// Items sharing a row/column can be off by a few points of rounding.
-    private static let lineTolerance: CGFloat = 8
+    static let lineTolerance: CGFloat = 8
 
     /// The name to select after pressing `direction` from `current`, or nil
     /// to fall back to a linear step.
@@ -105,9 +110,9 @@ struct NavigationLayout: Equatable {
     }
 }
 
-struct NavigationPointsKey: PreferenceKey {
-    static var defaultValue: [String: CGPoint] = [:]
-    static func reduce(value: inout [String: CGPoint], nextValue: () -> [String: CGPoint]) {
+struct NavigationFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { $1 }
     }
 }
@@ -120,15 +125,14 @@ struct NavigationFlowAxisKey: PreferenceKey {
 }
 
 extension View {
-    /// Reports this item's center for arrow-key navigation. Apply before any
-    /// `.offset` so the reported point includes it.
+    /// Reports this item's frame for arrow-key and mouse navigation. Apply
+    /// before any `.offset` so the reported frame includes it.
     func navigationPoint(_ name: String) -> some View {
         background(
             GeometryReader { geo in
-                let frame = geo.frame(in: .named(NavigationLayout.coordinateSpace))
                 Color.clear.preference(
-                    key: NavigationPointsKey.self,
-                    value: [name: CGPoint(x: frame.midX, y: frame.midY)]
+                    key: NavigationFramesKey.self,
+                    value: [name: geo.frame(in: .named(NavigationLayout.coordinateSpace))]
                 )
             }
         )
@@ -137,5 +141,18 @@ extension View {
     /// Declares how the layout's flat list flows; see `NavigationLayout.flowAxis`.
     func navigationFlowAxis(_ axis: Axis?) -> some View {
         preference(key: NavigationFlowAxisKey.self, value: axis)
+    }
+}
+
+/// The selection made by hovering, if any. Scrolling layouts leave it where
+/// it is: moving it would put another item under the cursor.
+struct HoveredSelectionKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    var hoveredSelection: String? {
+        get { self[HoveredSelectionKey.self] }
+        set { self[HoveredSelectionKey.self] = newValue }
     }
 }

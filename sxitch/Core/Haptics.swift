@@ -7,6 +7,7 @@ enum HapticEvent: CaseIterable {
     case switchApp
     case modeSwitch
     case customModeSwitch
+    case mouseSelection
     case onboarding
 
     var defaultsKey: String {
@@ -15,6 +16,7 @@ enum HapticEvent: CaseIterable {
         case .switchApp: "hapticSwitchApp"
         case .modeSwitch: "hapticModeSwitch"
         case .customModeSwitch: "hapticCustomModeSwitch"
+        case .mouseSelection: "hapticMouseSelection"
         case .onboarding: "hapticOnboarding"
         }
     }

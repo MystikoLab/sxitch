@@ -240,6 +240,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             "hapticSwitchApp": true,
             "hapticModeSwitch": true,
             "hapticCustomModeSwitch": true,
+            "hapticMouseSelection": true,
             "hapticOnboarding": true,
             "hapticPattern": HapticPattern.generic.rawValue,
             "switchAlertsEnabled": true,
@@ -251,6 +252,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             MultiOpenSettings.modifierKey: MultiOpenModifier.shift.rawValue,
             MultiOpenSettings.orderKey: MultiOpenOrder.lastOnTop.rawValue,
         ])
+        UserDefaults.standard.register(defaults: MouseSelectionSettings.defaults)
         if #available(macOS 26.0, *) {
             UserDefaults.standard.register(defaults: [
                 "liquidGlass": true,
@@ -284,6 +286,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// The panel mouse-down held back until movement proves it's a drag, at
     /// which point it starts the native window-server drag loop for us.
     private var pendingDragMouseDown: NSEvent?
+
+    private let mouseMonitor = MouseSelectionMonitor()
+    private var mouseTakeover = MouseTakeover()
+    /// The current panel click picks the selection, so the cells never see it.
+    private var isMouseSelectionClick = false
+    /// Clicking while moving the mouse is normal with mouse selection, so a
+    /// panel click only turns into a drag past this many points.
+    private static let clickSlop: CGFloat = 4
     /// Frame and screen captured on the last drag `didMove` — committed as
     /// the Custom position, immune to any repositioning in between (e.g. a
     /// summon that lands inside the save debounce window).
@@ -831,6 +841,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func moveKeyboardSelection(_ delta: Int) {
         DispatchQueue.main.async {
+            self.handSelectionToKeyboard()
             let names = self.keyboardSelectableNames()
             guard !names.isEmpty else {
                 self.appState.selectedName = nil
@@ -847,6 +858,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// smart arrows are on, otherwise step through the list like Tab.
     func moveKeyboardSelection(_ direction: NavigationDirection) {
         DispatchQueue.main.async {
+            self.handSelectionToKeyboard()
             let names = self.keyboardSelectableNames()
             if KeyboardNavigationSettings.smartArrowsEnabled,
                let current = self.appState.selectedName,
@@ -882,6 +894,78 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.pickApp(named: selected, multiOpenHeld: multiOpenHeld)
             }
         }
+    }
+
+    // MARK: Mouse selection (Pro)
+
+    private var mouseSelectionActive: Bool {
+        window.isVisible && !isClosingAnimated
+            && MouseSelectionSettings.isActive(inWindowPicker: appState.drillDownApp != nil)
+    }
+
+    /// Without a visible selection a click keeps its usual meaning.
+    private var canClickMouseSelection: Bool {
+        guard mouseSelectionActive, let selected = appState.selectedName else { return false }
+        return keyboardSelectableNames().contains(selected)
+    }
+
+    private func setupMouseSelection() {
+        mouseMonitor.onMove = { [weak self] location, distance in
+            self?.moveMouseSelection(to: location, distance: distance)
+        }
+        mouseMonitor.onOutsideClick = { [weak self] flags in
+            guard let self, canClickMouseSelection else { return false }
+            clickMouseSelection(flags: flags)
+            return true
+        }
+    }
+
+    /// The mouse has to travel the takeover distance again after this.
+    private func handSelectionToKeyboard() {
+        mouseTakeover = MouseTakeover()
+        appState.hoveredName = nil
+    }
+
+    /// A screen location in the coordinates `NavigationLayout` uses.
+    private func panelPoint(_ location: CGPoint) -> CGPoint {
+        CGPoint(x: location.x - window.frame.minX, y: window.frame.maxY - location.y)
+    }
+
+    /// The app under the cursor, or nil when it isn't over one.
+    private func hoveredItem(at location: CGPoint, in names: [String]) -> String? {
+        guard window.frame.contains(location) else { return nil }
+        return appState.navigationLayout.item(at: panelPoint(location), in: names)
+    }
+
+    /// Selects what the cursor is over, or else the pie slice it is in.
+    private func moveMouseSelection(to location: CGPoint, distance: CGFloat) {
+        guard mouseSelectionActive, mouseTakeover.add(
+            distance,
+            at: ProcessInfo.processInfo.systemUptime,
+            threshold: MouseSelectionSettings.takeoverDistance
+        ) else { return }
+
+        let names = keyboardSelectableNames()
+        let hovered = hoveredItem(at: location, in: names)
+        let target = hovered ?? appState.navigationLayout.pieItem(
+            at: panelPoint(location),
+            center: CGPoint(x: window.frame.width / 2, y: window.frame.height / 2),
+            in: names
+        )
+        guard let target, target != appState.selectedName else { return }
+        appState.hoveredName = hovered
+        appState.selectedName = target
+        Haptics.perform(.mouseSelection)
+    }
+
+    private func clickMouseSelection(flags: CGEventFlags) {
+        // A click right on an app means that app, even if the mouse hasn't
+        // moved far enough to take over yet.
+        if let hovered = hoveredItem(at: NSEvent.mouseLocation, in: keyboardSelectableNames()) {
+            appState.hoveredName = hovered
+            appState.selectedName = hovered
+        }
+        activateKeyboardSelection(multiOpenHeld: onlyMultiOpenModifierHeld(flags))
     }
 
     func selectCurrentApp(named: String) {
@@ -1363,8 +1447,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] isVisible in
                 if isVisible {
                     KeyboardShortcuts.enable([.hideMode, .quitMode, .normalMode])
+                    if MouseSelectionSettings.enabled {
+                        self?.mouseTakeover = MouseTakeover()
+                        self?.appState.hoveredName = nil
+                        self?.mouseMonitor.start()
+                    }
                 } else {
                     KeyboardShortcuts.disable([.hideMode, .quitMode, .normalMode])
+                    self?.mouseMonitor.stop()
                     // A drag may still be mid-flight (the native drag loop
                     // outlives the panel being ordered out); drop it so the
                     // ghost drag can't leak into a later summon or save.
@@ -1373,6 +1463,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        setupMouseSelection()
         setupTapCacheRefresh()
         WindowPreviewStore.shared.startBackgroundCaching()
         setupEventTap()
@@ -1420,11 +1511,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.isUserDraggingWindow = true
                 self.dragWasActive = false
                 self.pendingDragMouseDown = event
+                // Control-click stays a right click for the context menu,
+                // unless Control is what multi-open is held with.
+                self.isMouseSelectionClick = self.canClickMouseSelection
+                    && (!event.modifierFlags.contains(.control)
+                        || self.onlyMultiOpenModifierHeld(event.cgEvent?.flags ?? []))
+                if self.isMouseSelectionClick {
+                    return nil
+                }
             case .leftMouseDragged:
                 // First movement after the mouse-down: hand the original event
                 // to the window server. Plain taps never reach this path, so
                 // cell clicks stay cell clicks.
                 if let downEvent = self.pendingDragMouseDown, self.window.isVisible {
+                    if self.isMouseSelectionClick, hypot(
+                        event.locationInWindow.x - downEvent.locationInWindow.x,
+                        event.locationInWindow.y - downEvent.locationInWindow.y
+                    ) < Self.clickSlop {
+                        return nil
+                    }
                     self.pendingDragMouseDown = nil
                     self.dragWasActive = true
                     DispatchQueue.main.async { [weak self] in
@@ -1432,8 +1537,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
             case .leftMouseUp:
+                let wasDragged = self.pendingDragMouseDown == nil
                 self.isUserDraggingWindow = false
                 self.pendingDragMouseDown = nil
+                if self.isMouseSelectionClick {
+                    self.isMouseSelectionClick = false
+                    if !wasDragged, self.canClickMouseSelection {
+                        self.clickMouseSelection(flags: event.cgEvent?.flags ?? [])
+                    }
+                    return nil
+                }
             default:
                 break
             }
