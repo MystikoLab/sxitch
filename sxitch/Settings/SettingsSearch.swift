@@ -14,6 +14,7 @@ enum SettingsSearchIndex {
         SettingsSearchEntry(tabID: "management", title: "Deduplication", keywords: ["duplicate", "dedupe", "same name", "similar names", "letter prefix"]),
         SettingsSearchEntry(tabID: "management", title: "App name override", keywords: ["rename", "alias"]),
         SettingsSearchEntry(tabID: "management", title: "Window Picker", keywords: ["window picker", "multiple windows", "drill down"]),
+        SettingsSearchEntry(tabID: "management", title: "Show windows from other Spaces", keywords: ["window picker", "desktop", "full screen", "mission control"]),
 
         // General › Keyboard
         SettingsSearchEntry(tabID: "keyboard", title: "Switcher Hotkey", keywords: ["modifier", "summon", "shortcut", "other key"]),

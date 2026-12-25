@@ -9,11 +9,30 @@ struct WindowInfo: Identifiable {
     /// CoreGraphics ID used to capture a preview; nil if AX can't map it.
     let windowID: CGWindowID?
 
+    var isMinimized: Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axElement, kAXMinimizedAttribute as CFString, &value) == .success
+        else { return false }
+        return value as? Bool ?? false
+    }
+
+    /// Brings the window forward, restoring it first if it's minimized:
+    /// raising alone leaves it in the Dock. Activating the app afterwards
+    /// also switches to the window's Space.
+    func focus() {
+        if isMinimized {
+            AXUIElementSetAttributeValue(
+                axElement, kAXMinimizedAttribute as CFString, false as CFTypeRef
+            )
+        }
+        AXUIElementPerformAction(axElement, kAXRaiseAction as CFString)
+        ownerApp.activate(options: [])
+    }
+
     func performAction(_ action: AppMode) {
         switch action {
         case .normal:
-            AXUIElementPerformAction(axElement, kAXRaiseAction as CFString)
-            ownerApp.activate(options: [])
+            focus()
 
         case .hide:
             AXUIElementSetAttributeValue(
@@ -30,14 +49,45 @@ struct WindowInfo: Identifiable {
     }
 }
 
+/// What selecting an app acts on.
+enum AppSelectionTarget {
+    case picker
+    case window(WindowInfo)
+    case app
+}
+
+func selectionTarget(for nsApp: NSRunningApplication, pickerAvailable: Bool) -> AppSelectionTarget {
+    let windows = fetchWindowsForApp(nsApp)
+    guard windows.count == 1 else {
+        return windows.count > 1 && pickerAvailable ? .picker : .app
+    }
+    // With other Spaces left out, don't restore a minimized window while the
+    // app has an open one elsewhere; activating the app goes to that one.
+    if !OffSpaceWindows.isEnabled, windows[0].isMinimized,
+       !OffSpaceWindows.windowIDs(
+           for: nsApp.processIdentifier, excluding: Set(windows.compactMap(\.windowID))
+       ).isEmpty
+    {
+        return .app
+    }
+    return .window(windows[0])
+}
+
 func fetchWindowsForApp(_ nsApp: NSRunningApplication) -> [WindowInfo] {
     let axApp = AXUIElementCreateApplication(nsApp.processIdentifier)
     var windowsRef: CFTypeRef?
     guard
         AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef)
         == .success,
-        let axWindows = windowsRef as? [AXUIElement]
+        var axWindows = windowsRef as? [AXUIElement]
     else { return [] }
+
+    if OffSpaceWindows.isEnabled {
+        let ids = OffSpaceWindows.windowIDs(
+            for: nsApp.processIdentifier, excluding: Set(axWindows.compactMap(cgWindowID))
+        )
+        axWindows += OffSpaceWindows.elements(for: ids, pid: nsApp.processIdentifier)
+    }
 
     let rawWindows: [WindowInfo] = axWindows.enumerated().compactMap { index, axWindow in
         var titleRef: CFTypeRef?

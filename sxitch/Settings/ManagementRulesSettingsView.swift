@@ -8,6 +8,7 @@ struct ManagementRulesSettingsView: View, SettingsTab {
     @AppStorage("appBlacklists") var blacklist: [String] = []
     @AppStorage("prefixStrips") var prefixStrip: [String] = ["microsoft", "adobe"]
     @AppStorage("windowPickerEnabled") private var windowPickerEnabled: Bool = true
+    @AppStorage(OffSpaceWindows.enabledKey) private var showOtherSpaces: Bool = true
     @AppStorage("dedupePrefixLength") private var dedupePrefixLength: Int = RunningApp.dedupeExactValue
     @State private var isAdjustingDedupe = false
 
@@ -141,6 +142,11 @@ struct ManagementRulesSettingsView: View, SettingsTab {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+                HStack {
+                    Toggle("Show windows from other Spaces", isOn: $showOtherSpaces)
+                        .disabled(!appState.isPro || !windowPickerEnabled)
+                    SettingInfoTip(text: "Also list windows that are open on other Spaces or in full screen. Picking one switches to its Space.")
                 }
                 if !appState.isPro {
                     Text("Upgrade to Pro to pick individual windows when an app has multiple open.")
