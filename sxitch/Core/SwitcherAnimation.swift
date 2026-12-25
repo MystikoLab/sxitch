@@ -1,7 +1,7 @@
 import Foundation
 
 enum SwitcherAnimation: String, CaseIterable {
-    /// The free plan's animation: a short AppKit-driven fade that matches the
+    /// The default animation: a short AppKit-driven fade that matches the
     /// macOS-native window appearance.
     case fade
     /// Rise-from-below-with-a-fade.

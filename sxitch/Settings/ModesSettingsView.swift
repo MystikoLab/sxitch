@@ -24,14 +24,6 @@ struct AllModesSettingsView: View, SettingsTab {
         modesModel.modes
     }
 
-    private var atLimit: Bool {
-        !usState.isPro && modes.count >= CustomModeStore.freeModeLimit
-    }
-
-    private var canAdd: Bool {
-        usState.isPro || modes.count < CustomModeStore.freeModeLimit
-    }
-
     var body: some View {
         Form {
             Section {
@@ -44,7 +36,6 @@ struct AllModesSettingsView: View, SettingsTab {
                 ForEach(modes) { mode in
                     ModeListRow(
                         mode: mode,
-                        isHotkeyEligible: hotkeyEligible(for: mode),
                         onOpen: {
                             onOpenMode?(mode.id)
                         },
@@ -58,15 +49,15 @@ struct AllModesSettingsView: View, SettingsTab {
                 } label: {
                     Label("Add Mode", systemImage: "plus")
                 }
-                .disabled(!canAdd)
-                if atLimit {
+                .disabled(!usState.isPro)
+                if !usState.isPro {
                     HStack {
                         Label("Pro", systemImage: "lock.fill")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
-                    Text("Upgrade to Pro for unlimited modes. Hotkeys for your first two modes work on the free plan.")
+                    Text("Adding modes and using their hotkeys needs a license or an active trial.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -100,14 +91,6 @@ struct AllModesSettingsView: View, SettingsTab {
             modesModel.save(updated)
         }
     }
-
-    /// Mirrors the runtime: on the free plan hotkeys only fire for the
-    /// first `freeModeLimit` modes.
-    private func hotkeyEligible(for mode: CustomMode) -> Bool {
-        usState.isPro
-            || (modes.firstIndex(where: { $0.id == mode.id }) ?? Int.max)
-            < CustomModeStore.freeModeLimit
-    }
 }
 
 // MARK: - Mode list row
@@ -116,7 +99,6 @@ struct AllModesSettingsView: View, SettingsTab {
 /// page; deletion lives in the right-click context menu.
 private struct ModeListRow: View {
     let mode: CustomMode
-    let isHotkeyEligible: Bool
     let onOpen: () -> Void
     let onDelete: () -> Void
 
@@ -135,11 +117,7 @@ private struct ModeListRow: View {
             }
             Spacer()
             KeyboardShortcuts.Recorder(for: .customMode(mode.id.uuidString))
-                .disabled(!isHotkeyEligible)
-                .help(
-                    isHotkeyEligible
-                        ? "" : "Free plan covers hotkeys for the first 2 modes"
-                )
+                .disabled(!userState.shared.isPro)
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(
@@ -193,20 +171,6 @@ struct ModeSettingsPage: View {
     @State private var imageTargetAppID: UUID?
     @State private var symbolTargetAppID: UUID?
 
-    /// Free users can record hotkeys for the modes the runtime actually
-    /// registers them for: the first `freeModeLimit` modes (see
-    /// `AppDelegate.registerModeHotkeys`). Total count doesn't matter.
-    private var canRecord: Bool {
-        usState.isPro || hotkeyEligible
-    }
-
-    private var hotkeyEligible: Bool {
-        guard let index = modesModel.modes.firstIndex(where: { $0.id == modeID }) else {
-            return false
-        }
-        return index < CustomModeStore.freeModeLimit
-    }
-
     var body: some View {
         pageContent
             .toolbar {
@@ -254,8 +218,8 @@ struct ModeSettingsPage: View {
                     SettingInfoTip(text: "Summon the switcher directly into this mode.")
                     Spacer()
                     KeyboardShortcuts.Recorder(for: .customMode(modeID.uuidString))
-                        .disabled(!canRecord)
-                    if !canRecord {
+                        .disabled(!usState.isPro)
+                    if !usState.isPro {
                         Label("Pro", systemImage: "lock.fill")
                             .font(.caption)
                             .foregroundStyle(.secondary)
