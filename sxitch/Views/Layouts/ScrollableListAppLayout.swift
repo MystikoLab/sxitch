@@ -7,6 +7,8 @@ struct ScrollableListAppLayout: View {
     let onTap: (any SwitchableApp) -> Void
     var selection: String?
 
+    @Environment(\.hoveredSelection) private var hoveredSelection
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
@@ -27,7 +29,7 @@ struct ScrollableListAppLayout: View {
                 .padding(6)
             }
             .onChange(of: selection) { _, newValue in
-                guard let newValue,
+                guard let newValue, newValue != hoveredSelection,
                       let selected = apps.first(where: { $0.appName.lowercased() == newValue })
                 else { return }
                 withAnimation(.easeOut(duration: 0.12)) {

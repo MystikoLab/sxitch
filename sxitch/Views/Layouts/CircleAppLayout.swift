@@ -110,7 +110,8 @@ struct CircleAppLayout: View {
                     depth: typed.count,
                     onTap: onTap,
                     isSelected: isSelected(app),
-                    reservesSelectionSpace: keyboardNavigationEnabled,
+                    reservesSelectionSpace: keyboardNavigationEnabled
+                        || MouseSelectionSettings.isActive(inWindowPicker: false),
                     selectionStyle: .fill,
                     hasSelection: selection != nil
                 )

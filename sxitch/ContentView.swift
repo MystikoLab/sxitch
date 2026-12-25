@@ -47,24 +47,25 @@ struct ContentView: View {
         return drillDownWindows.filter { $0.title.matchesTyped(typed) }
     }
 
-    private var keyboardNavigationEnabled: Bool {
+    private var selectionEnabled: Bool {
         UserDefaults.standard.bool(forKey: "keyboardNavigationEnabled")
+            || MouseSelectionSettings.isActive(inWindowPicker: appState.drillDownApp != nil)
     }
 
     /// Puts the selection on the first visible entry, or clears it when
-    /// keyboard navigation is off.
+    /// neither the keyboard nor the mouse can move it.
     private func resetSelection() {
         if appState.drillDownApp != nil {
-            appState.selectedName = keyboardNavigationEnabled ? filteredDrillWindows.first?.title : nil
+            appState.selectedName = selectionEnabled ? filteredDrillWindows.first?.title : nil
         } else {
-            appState.selectedName = keyboardNavigationEnabled ? filteredEntries.first?.appName.lowercased() : nil
+            appState.selectedName = selectionEnabled ? filteredEntries.first?.appName.lowercased() : nil
         }
     }
 
     /// Keeps the selection pointing at something visible after the filter
     /// changed underneath it.
     private func clampSelection() {
-        guard keyboardNavigationEnabled else { return }
+        guard selectionEnabled else { return }
         if appState.drillDownApp != nil {
             if let selected = appState.selectedName, !filteredDrillWindows.contains(where: { $0.title == selected }) {
                 appState.selectedName = filteredDrillWindows.first?.title
@@ -149,9 +150,10 @@ struct ContentView: View {
 
     var body: some View {
         switcher
+            .environment(\.hoveredSelection, appState.hoveredName)
             .coordinateSpace(name: NavigationLayout.coordinateSpace)
-            .onPreferenceChange(NavigationPointsKey.self) { points in
-                appState.navigationLayout.points = points
+            .onPreferenceChange(NavigationFramesKey.self) { frames in
+                appState.navigationLayout.frames = frames
             }
             .onPreferenceChange(NavigationFlowAxisKey.self) { axis in
                 appState.navigationLayout.flowAxis = axis
@@ -232,6 +234,9 @@ struct ContentView: View {
             .onChange(of: prefixStrip) { _, _ in
                 reloadEntries()
                 NotificationCenter.default.post(name: .appSettingsChanged, object: nil)
+            }
+            .onChange(of: appState.typed) { _, _ in
+                clampSelection()
             }
             .onChange(of: appState.activeModeID) { _, _ in
                 if appDelegate.window.isVisible {
