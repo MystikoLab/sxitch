@@ -25,7 +25,6 @@ struct CustomMode: Codable, Equatable, Identifiable {
 
 enum CustomModeStore {
     static let key = "customModes"
-    static let freeModeLimit = 2
 
     static func load() -> [CustomMode] {
         guard let data = UserDefaults.standard.data(forKey: key),

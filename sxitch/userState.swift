@@ -11,15 +11,30 @@ import SwiftUI
 final class userState {
     static let shared = userState()
 
-    var isPro: Bool = false
+    /// Whether Sxitch is usable at all: a valid license or an active trial.
+    /// There is no free tier, so without this the switcher is locked.
+    var isPro: Bool {
+        hasValidLicense || isTrialActive
+    }
+
+    private var isTrialActive: Bool {
+        if case .active = trialStatus { true } else { false }
+    }
+
+    /// "7 days left" on a new trial, "1 day left" on the last day; nil without
+    /// an active trial or when the server didn't report the time left.
+    var trialTimeLeft: String? {
+        guard case let .active(secondsLeft?) = trialStatus else { return nil }
+        let remaining = Double(secondsLeft) - secondsSinceTrialCheck
+        let days = max(1, Int((remaining / 86400).rounded(.up)))
+        return days == 1 ? "1 day left" : "\(days) days left"
+    }
+
     /// True once a license has been validated this session (launch check or
-    /// activation) and the device hasn't been deactivated. Keeps the Pro Mode
-    /// section on the Account page visible while debug-free mode is active.
+    /// activation) and the device hasn't been deactivated.
     var hasValidLicense: Bool = false
-    var isCheckingLicense: Bool = false
-    /// True once a launch/page-visit license check has finished this
-    /// session, so later Account page visits don't re-hit the network.
-    private(set) var didCompleteLicenseCheck = false
+    private(set) var trialStatus: TrialStatus = .unknown
+    private(set) var isCheckingLicense: Bool = false
     /// Fetched once on startup (with the license check) and via the refresh
     /// button on the Account page.
     var licenseInfo: LicenseInfo?
@@ -31,56 +46,79 @@ final class userState {
     /// Tracks whether the onboarding demo switcher is currently on screen.
     var demoSwitcherVisible = false
 
+    /// Sxitch stays running for weeks, so an active trial is re-checked on
+    /// summon once the last answer is older than this.
+    private static let trialRecheckInterval: TimeInterval = 60 * 60
+    /// Keeps running during sleep and ignores changes to the Mac's clock.
+    @ObservationIgnored private var lastTrialCheck = ContinuousClock.now
+    private var secondsSinceTrialCheck: TimeInterval {
+        TimeInterval(lastTrialCheck.duration(to: .now).components.seconds)
+    }
+
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+
     private init() {}
 
-    /// Validates the stored activation against Polar. Runs at most once per
-    /// session unless `force` is set (Pro Mode toggle / Revert button on the
-    /// Account page re-validate on demand).
-    func checkCurrentActivationStatus(force: Bool = false) async {
-        guard !isCheckingLicense, force || !didCompleteLicenseCheck else { return }
+    /// Short label for the current access state.
+    var accessTitle: String {
+        if hasValidLicense { return "Sxitch Pro" }
+        switch trialStatus {
+        case .unknown: return "Checking license…"
+        case .active: return trialTimeLeft.map { "Free trial · \($0)" } ?? "\(TRIAL_DAYS)-day free trial"
+        case .expired: return "Trial ended"
+        case .unverified: return "Trial not verified"
+        }
+    }
 
-        await MainActor.run { isCheckingLicense = true }
+    /// Validates the stored license, then the trial if there is no valid
+    /// license. Concurrent callers share one check.
+    func refreshAccess() async {
+        if let refreshTask {
+            await refreshTask.value
+            return
+        }
+        let task = Task { await performRefresh() }
+        refreshTask = task
+        await task.value
+        refreshTask = nil
+    }
 
+    /// Re-checks an active trial in the background so it can't outlive its
+    /// expiry just because the app was never relaunched.
+    func recheckTrialIfStale() {
+        guard !hasValidLicense, case let .active(secondsLeft) = trialStatus,
+              secondsSinceTrialCheck >= min(Self.trialRecheckInterval, secondsLeft.map(Double.init) ?? .infinity)
+        else { return }
+        Task { await refreshAccess() }
+    }
+
+    private func performRefresh() async {
+        isCheckingLicense = true
+        defer { isCheckingLicense = false }
+
+        if !hasValidLicense, await validateStoredLicense() {
+            hasValidLicense = true
+        }
+        if hasValidLicense {
+            Task { await refreshLicenseInfo() }
+            return
+        }
+        let status = await Trial.check()
+        lastTrialCheck = .now
+        trialStatus = status
+    }
+
+    /// Validates the stored activation against Polar. When the server can't
+    /// be reached, falls back to the last confirmed result within the grace
+    /// period.
+    private func validateStoredLicense() async -> Bool {
+        guard let (activationId, keyId) = try? getCredentials() else { return false }
         do {
-            // 1. Fetch encrypted tokens from macOS/iOS secure system Keychain
-            let (activationId, keyId) = try getCredentials()
-
-            // 2. Validate against Polar API server dynamically. Offline, fall
-            // back to the last server-confirmed result within the grace period.
-            let isValid: Bool
-            do {
-                isValid = try await validateKey(key: keyId, activationId: activationId)
-                recordValidation(granted: isValid)
-            } catch where isConnectivityError(error) && hasRecentValidation() {
-                await MainActor.run {
-                    self.isPro = true
-                    self.hasValidLicense = true
-                    self.isCheckingLicense = false
-                    self.didCompleteLicenseCheck = true
-                }
-                return
-            }
-
-            // 3. Fetch license info (email + activation usage) for the Account page
-            if isValid {
-                await refreshLicenseInfo()
-            }
-
-            await MainActor.run {
-                self.isPro = isValid
-                self.hasValidLicense = isValid
-                self.isCheckingLicense = false
-                self.didCompleteLicenseCheck = true
-            }
+            let isValid = try await validateKey(key: keyId, activationId: activationId)
+            recordValidation(granted: isValid)
+            return isValid
         } catch {
-            // Keychain missing keys or network failed. `hasValidLicense` is
-            // left untouched so a transient error doesn't hide the Pro Mode
-            // toggle from a user whose license was already validated.
-            await MainActor.run {
-                self.isPro = false
-                self.isCheckingLicense = false
-                self.didCompleteLicenseCheck = true
-            }
+            return isConnectivityError(error) && hasRecentValidation()
         }
     }
 

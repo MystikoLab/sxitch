@@ -66,6 +66,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cachedDrillWindows: [WindowInfo] = []
 
     var proState = userState.shared
+    /// True from a locked summon until its re-check and prompt are done, so
+    /// repeated hotkey presses don't stack alerts.
+    private var isHandlingLockedUse = false
 
     let flagForKeyCode: [Int64: CGEventFlags] = [
         58: .maskAlternate,
@@ -297,7 +300,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// is transparent, and it is sized, placed and revealed only after SwiftUI
     /// has committed them — the first visible frame is always the final one,
     /// instead of the previous summon's size re-centering on screen.
+    /// It is also where the license/trial lock is enforced.
     func presentSwitcher(makeKey: Bool = false) {
+        guard proState.isPro else {
+            handleLockedUse { [weak self] in self?.presentSwitcher(makeKey: makeKey) }
+            return
+        }
+        proState.recheckTrialIfStale()
         pendingPresentation?.cancel()
         tapPickPending = false
         // A mode resize still waiting to run would race the summon's sizing.
@@ -324,6 +333,62 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         pendingPresentation = reveal
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.layoutCommitDelay, execute: reveal)
+    }
+
+    /// Runs when Sxitch is used without a license or active trial. The state
+    /// may be stale (launch check still running, network just came back), so
+    /// check once more, then either carry on or show the prompt.
+    private func handleLockedUse(retry: @escaping () -> Void) {
+        guard !isHandlingLockedUse else { return }
+        isHandlingLockedUse = true
+        Task {
+            await proState.refreshAccess()
+            if proState.isPro {
+                isHandlingLockedUse = false
+                retry()
+                return
+            }
+            // A summon into a custom mode or the onboarding demo sets these
+            // up front; don't leak them into the next one.
+            appState.activeModeID = nil
+            proState.demoSwitcherVisible = false
+            // Not from the task itself: a modal run inside a main-queue job
+            // blocks every other main-queue job until it is dismissed.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    self.showLockedPrompt()
+                    self.isHandlingLockedUse = false
+                }
+            }
+        }
+    }
+
+    private func showLockedPrompt() {
+        let alert = NSAlert()
+        if proState.trialStatus == .expired {
+            alert.messageText = "Your \(TRIAL_DAYS)-day Sxitch trial has ended"
+            alert.informativeText = "Buy Sxitch or enter a license key to keep switching."
+        } else {
+            alert.messageText = "Sxitch couldn't verify your trial"
+            alert.informativeText = "Connect to the internet and try again, or enter a license key."
+        }
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Buy Sxitch")
+        alert.addButton(withTitle: "Enter License Key")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate(ignoringOtherApps: true)
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if let url = URL(string: PRICING_URL) {
+                NSWorkspace.shared.open(url)
+            }
+        case .alertSecondButtonReturn:
+            UserDefaults.standard.set(AccountSettingsView.tabID, forKey: "selectedSettingsTab")
+            NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
+        default:
+            break
+        }
     }
 
     /// Called once the panel has its final frame, just before it is revealed.
@@ -593,20 +658,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleMode(_ mode: AppMode) {
-        guard window.isVisible, proState.isPro else {
+        guard window.isVisible else { return }
+        guard proState.isPro else {
             closeWindow()
-            let alert = NSAlert()
-            alert.messageText = "Hide and Quit modes are disabled"
-            alert.informativeText = "This feature is only available in Sxitch Pro"
-            alert.alertStyle = .informational
-            alert.addButton(withTitle: "Get Sxitch Pro")
-            alert.addButton(withTitle: "Cancel")
-            let response = alert.runModal()
-
-            if response == .alertFirstButtonReturn, let sxitchUrl = URL(string: "https://sxitch.app/#download") {
-                NSWorkspace.shared.open(sxitchUrl)
-            }
-
+            handleLockedUse { [weak self] in self?.presentSwitcher() }
             return
         }
         DispatchQueue.main.async {
@@ -631,33 +686,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func registerAppLaunchHotkey(bundleURL: String) {
         KeyboardShortcuts.onKeyDown(for: .appLaunch(bundleURL)) { [weak self] in
-            // App-launch hotkeys are Pro-only. The handler is registered regardless so the
-            // shortcut stays claimed and survives the async licence check, but it only acts
-            // once a licence is present.
-            guard let self, self.proState.isPro, let url = URL(string: bundleURL) else { return }
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = true
-            NSWorkspace.shared.openApplication(at: url, configuration: config)
+            self?.launchFromHotkey(bundleURL: bundleURL)
         }
+    }
+
+    /// The handler is registered regardless of access so the shortcut stays claimed and
+    /// survives the async license check, but it only acts with a license or active trial.
+    private func launchFromHotkey(bundleURL: String) {
+        guard proState.isPro else {
+            handleLockedUse { [weak self] in self?.launchFromHotkey(bundleURL: bundleURL) }
+            return
+        }
+        proState.recheckTrialIfStale()
+        guard let url = URL(string: bundleURL) else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config)
     }
 
     func registerModeHotkeys() {
         let modes = CustomModeStore.load()
-        let eligible = proState.isPro
-            ? modes
-            : Array(modes.prefix(CustomModeStore.freeModeLimit))
-        let eligibleIDs = Set(eligible.map { $0.id.uuidString })
-        for stale in registeredModeHotkeyIDs.subtracting(eligibleIDs) {
+        let modeIDs = Set(modes.map { $0.id.uuidString })
+        for stale in registeredModeHotkeyIDs.subtracting(modeIDs) {
             KeyboardShortcuts.removeHandler(for: .customMode(stale))
         }
-        for mode in eligible {
+        for mode in modes {
             let id = mode.id.uuidString
             KeyboardShortcuts.removeHandler(for: .customMode(id))
             KeyboardShortcuts.onKeyDown(for: .customMode(id)) { [weak self] in
                 self?.toggleCustomMode(id)
             }
         }
-        registeredModeHotkeyIDs = eligibleIDs
+        registeredModeHotkeyIDs = modeIDs
     }
 
     private func toggleCustomMode(_ id: String) {
@@ -1334,8 +1394,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// settled drag is started explicitly with `performDrag(with:)` — the
     /// native window-server drag, identical to dragging a title bar; the app
     /// never positions the window itself here. A settled drag becomes the
-    /// saved Custom position (Pro). Free users get their placement snapped
-    /// back with an upgrade prompt instead.
+    /// saved Custom position.
     func setupWindowMoveTracking() {
         NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification,
@@ -1424,10 +1483,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dragWasActive = false
 
         guard proState.isPro else {
-            // Free users see the snap-back only when the panel is still on
-            // screen; an aborted-by-minimize/hide drag is silently dropped.
+            // The trial ran out while the panel was open: don't save the drag.
+            lastDraggedScreen = nil
             if window.isVisible {
-                snapBackAfterFreeDrag()
+                positionWindow()
             }
             return
         }
@@ -1479,22 +1538,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             setWindowOrigin(target)
         }
         lastAnchoredFrame = window.frame
-    }
-
-    /// Free users can drag but don't keep it: restore the placement the saved
-    /// preference produces and explain why.
-    private func snapBackAfterFreeDrag() {
-        positionWindow()
-        let alert = NSAlert()
-        alert.messageText = "Custom positioning is a Pro feature"
-        alert.informativeText = "Upgrade to Sxitch Pro to place the switcher anywhere by dragging it."
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "Get Sxitch Pro")
-        alert.addButton(withTitle: "Cancel")
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn, let sxitchUrl = URL(string: "https://sxitch.app/#download") {
-            NSWorkspace.shared.open(sxitchUrl)
-        }
     }
 }
 
