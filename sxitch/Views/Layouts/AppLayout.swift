@@ -14,6 +14,35 @@ protocol AppLayout: View {
     )
 }
 
+/// `layoutStyle` values that need handling outside their own layout.
+enum LayoutStyle {
+    static let circle = "circle"
+    static let arc = "arc"
+    static let swatches = "swatches"
+
+    static var current: String {
+        UserDefaults.standard.string(forKey: "layoutStyle") ?? "grid"
+    }
+
+    /// Whether the layout draws its own glass instead of sitting on a panel.
+    static func floatsFree(_ style: String) -> Bool {
+        [circle, arc, swatches].contains(style)
+    }
+
+    /// Whether the window picker is drawn as rings.
+    static func usesRadialWindowPicker(_ style: String) -> Bool {
+        [circle, arc].contains(style)
+    }
+}
+
+extension NSScreen {
+    /// The screen the switcher opens on.
+    static var underMouse: NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? main
+    }
+}
+
 struct AnyAppLayout: View {
     let apps: [any SwitchableApp]
     let typed: String
@@ -29,6 +58,10 @@ struct AnyAppLayout: View {
             CircleAppLayout(apps: apps, typed: typed, onTap: onTap, selection: selection)
         case "scrollList":
             ScrollableListAppLayout(apps: apps, typed: typed, onTap: onTap, selection: selection)
+        case LayoutStyle.arc:
+            ArcAppLayout(apps: apps, typed: typed, onTap: onTap, selection: selection)
+        case LayoutStyle.swatches:
+            SwatchesAppLayout(apps: apps, typed: typed, onTap: onTap, selection: selection)
         default:
             GridAppLayout(apps: apps, typed: typed, onTap: onTap, selection: selection)
         }
