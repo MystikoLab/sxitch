@@ -4,8 +4,12 @@ extension View {
     /// Panel background: native Liquid Glass when the "liquidGlass" setting is
     /// enabled (macOS 26+), otherwise the classic ultra-thin material look.
     func modernMacBackground(cornerRadius: CGFloat) -> some View {
+        modernMacBackground(in: RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
+    func modernMacBackground(in shape: some Shape) -> some View {
         modifier(GlassSurface(
-            shape: RoundedRectangle(cornerRadius: cornerRadius),
+            shape: shape,
             tint: nil,
             fallback: .material
         ))

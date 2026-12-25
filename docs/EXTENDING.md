@@ -280,12 +280,16 @@ func setupAutoSelect() {
 
 ## Adding a new switcher animation
 
-Open/close animation styles live in **`Core/SwitcherAnimation.swift`** as the `SwitcherAnimation` enum (`fade`, `slide`, `drop`, `scale`). "Default" is the label users see for `fade`. All entrance/exit motion is driven at the NSWindow level (`AppDelegate.prepareOpenAnimation` / `playOpenAnimation` / `closeWindowAnimated`) — not via SwiftUI transitions, which race with the panel's first composited frame. To add a style:
+Open/close animation styles live in **`Core/SwitcherAnimation.swift`** as the `SwitcherAnimation` enum (`fade`, `slide`, `drop`, `scale`, `oneByOne`). "Default" is the label users see for `fade`. Panel entrance/exit motion is driven at the NSWindow level (`AppDelegate.prepareOpenAnimation` / `playOpenAnimation` / `closeWindowAnimated`) — not via SwiftUI transitions, which race with the panel's first composited frame.
+
+`oneByOne` is the exception: the panel only fades, while **`Core/SwitcherReveal.swift`** brings the apps in one at a time. A display link moves a single clock that every cell (`.revealed(rank:)`), radial arc (`RevealingArc`) and grid or list panel (`.revealingPanel`) reads. `presentSwitcher` hides the apps before the panel is revealed, and input that keeps the switcher open (typing, arrows, mouse selection, mode changes) must snap the reveal to its end with `completeOpenReveal`. A new layout must rank its apps with `RevealOrder.ranks` and apply `.revealed(rank:)` before `.navigationPoint`.
+
+To add a style:
 
 1. **Add the case** — the enum drives display names, Pro gating (`isPro`), and all timings (`openDuration`, `closeDuration`). Close automatically plays `openDuration / 1.5`.
 2. **Prime the entrance** — in `prepareOpenAnimation`, set the pre-show state (e.g. fade sets `alphaValue = 0`; slide also offsets the frame 24pt down and snapshots the final frame into `pendingOpenFrame`).
 3. **Play the entrance** — in `playOpenAnimation`, branch on the style and animate from primed state to final with `NSAnimationContext`. Every summon path already calls it right after `orderFrontRegardless`, and it also snaps to the final state when animations are disabled or Reduce Motion is on.
-4. **Wire the exit** — `closeWindowAnimated()` animates with AppKit; branch on the style there.
+4. **Wire the exit** — `closeWindowAnimated()` animates with AppKit; branch on the style there. Closing during the entrance turns it around: the exit starts from the current frame and opacity, so derive the exit frame from `originalFrame`, never from `window.frame`.
 5. **Gate it** — mark the case `isPro = true` only if it belongs in the paid tier. `SwitcherAnimation.current` downgrades Pro styles to `fade` when there is no valid licence or active trial, and the Animation settings tab snaps its picker back the same way. Never "test" a Pro style by forcing it — use an unlimited licence key.
 
 Settings keys (all user-configurable in Settings → Animation):
@@ -295,6 +299,10 @@ Settings keys (all user-configurable in Settings → Animation):
 | `openCloseAnimationsEnabled` | Bool | Master on/off for entrance + exit animation |
 | `switcherAnimationStyle` | raw value of `SwitcherAnimation` | Which open/close animation |
 | `animationSpeedMultiplier` | Double, 0.5–2.0 | Speed applied to every animation |
+| `oneByOneDelay` | Double, 0.01–0.1 (seconds) | Gap between apps; shrinks when there are more than about 9 |
+| `oneByOneEffect` | raw value of `RevealEffect` | How each app enters |
+| `oneByOneOrder` | raw value of `RevealOrder` | Sequence the apps enter in |
+| `oneByOneAnimateClose` | Bool | Remove apps one by one on close instead of fading |
 
 ---
 

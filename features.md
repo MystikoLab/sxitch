@@ -41,6 +41,7 @@ A macOS app switcher built with Rust and Iced.
 - **Transparent, borderless, floating window** (`NSFloatingWindowLevel + 100`, appears on all spaces)
 - **macOS native window blur** (configurable)
 - **Bounce animation** on focus change / filtering (75ms ease-out)
+- **One by One animation** — Apps enter in turn, with the radial arc or the grid/list panel growing to match; configurable delay, effect, order and close (Pro)
 - **Page fade animation** on settings transitions
 
 ## 5. Theming
