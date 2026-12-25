@@ -53,7 +53,12 @@ struct RunningApp: SwitchableApp, Equatable {
         @AppStorage("prefixStrips") var prefixStrips: [String] = ["microsoft", "adobe"]
         @AppStorage("dedupePrefixLength") var dedupePrefixLength: Int = dedupeExactValue
         let appRenames = UserDefaults.standard.appRenames
+        // Filter to regular apps *before* loading icons: runningApplications
+        // includes every background agent and XPC helper (often hundreds), and
+        // `app.icon` plus the custom-icon disk lookup for each of them stalled
+        // the main thread — which the event tap shares — on every summon.
         let processed = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
             .map { app in
                 let customIcon = CustomIconStore.shared.load(for: app.bundleIdentifier ?? "")
                 let appName = typeableName(
@@ -84,8 +89,7 @@ struct RunningApp: SwitchableApp, Equatable {
             }
 
         let filtered = processed.filter { app in
-            app.app.activationPolicy == .regular
-                && (!blacklist.contains(app.appName.lowercased()) || !usState.isPro)
+            !blacklist.contains(app.appName.lowercased()) || !usState.isPro
         }
 
         return dedupe(filtered, prefixLength: dedupePrefixLength).sorted { $0.appName < $1.appName }

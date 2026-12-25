@@ -130,12 +130,19 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
+            // No tap gestures on the rows: on macOS 15/26 any gesture on a
+            // selectable sidebar row swallows the click before the List's
+            // selection sees it (issue #59). Instead, while a mode page is open
+            // the sidebar shows no selection, so clicking "All Modes" is a real
+            // selection change and exits the drill-down here.
             List(selection: Binding(
-                get: { selectedTab },
+                get: { openModeID == nil ? selectedTab : nil },
                 set: {
-                    if let value = $0 {
-                        selectedTab = value
+                    guard let value = $0 else { return }
+                    if value == "modes" {
+                        openModeID = nil
                     }
+                    selectedTab = value
                 }
             )) {
                 // Pinned big Account row — always first, always visible.
@@ -183,15 +190,6 @@ struct SettingsView: View {
                                     .foregroundStyle(sidebarIconColor(for: tab.id))
                             }
                             .tag(tab.id)
-                            .simultaneousGesture(
-                                TapGesture().onEnded {
-                                    // Re-clicking "All Modes" while drilled
-                                    // into a mode page exits the drill-down.
-                                    if tab.id == "modes" {
-                                        openModeID = nil
-                                    }
-                                }
-                            )
                         }
                     } header: {
                         // The section header highlights when the selection is
