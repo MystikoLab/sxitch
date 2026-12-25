@@ -253,6 +253,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             MultiOpenSettings.orderKey: MultiOpenOrder.lastOnTop.rawValue,
         ])
         UserDefaults.standard.register(defaults: MouseSelectionSettings.defaults)
+        UserDefaults.standard.register(defaults: RevealSettings.defaults)
         if #available(macOS 26.0, *) {
             UserDefaults.standard.register(defaults: [
                 "liquidGlass": true,
@@ -266,10 +267,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// the (async) pick has run. Keys typed in between belong to the app being
     /// switched to, not to the picker.
     var tapPickPending = false
+    /// Tells an animation's completion whether a newer one has taken over the
+    /// panel since.
+    private var animationGeneration = 0
+    /// On screen and not on its way out, so keys still belong to it.
+    private var isAcceptingKeys: Bool {
+        window.isVisible && !isClosingAnimated
+    }
+
     private var isOpenAnimating = false
     /// Final placement snapshotted by `prepareOpenAnimation` for animated
     /// styles that temporarily offset the window (slide).
     private var pendingOpenFrame: NSRect?
+    /// Where the entrance in flight is headed and when it started, so closing
+    /// can turn it around.
+    private var openTargetFrame: NSRect = .zero
+    private var openStartTime: TimeInterval = 0
     /// The panel's frame as of its last placement, so a resize can be
     /// re-anchored around where it was rather than where AppKit left it.
     private var lastAnchoredFrame: NSRect?
@@ -326,7 +339,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         isModeResizeAnimating = false
         isOpenAnimating = false
         pendingOpenFrame = nil
+        animationGeneration += 1
+        isClosingAnimated = false
         window.alphaValue = 0
+        appState.closingFilter = nil
+        appState.closingModeID = nil
+        // Hidden now so it is committed along with the new entries.
+        if SwitcherAnimation.current == .oneByOne, animationsAllowed {
+            SwitcherReveal.shared.hide()
+        } else {
+            SwitcherReveal.shared.reset()
+        }
         NotificationCenter.default.post(name: .switcherWillShow, object: nil)
         if makeKey {
             window.makeKeyAndOrderFront(nil)
@@ -402,6 +425,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var animationsAllowed: Bool {
+        SwitcherAnimation.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// Plays the apps in (or out, when `reversed`) one at a time.
+    private func playReveal(reversed: Bool = false, completion: @escaping () -> Void) {
+        let speed = SwitcherAnimation.speed
+        let reveal = SwitcherReveal.shared
+        // The panel's outline grows with its apps, and the shadow follows it.
+        reveal.onStep = { [weak self] in self?.window.invalidateShadow() }
+        reveal.play(
+            timing: RevealTiming(
+                count: keyboardSelectableNames().count,
+                delay: RevealSettings.delay,
+                speed: speed
+            ),
+            reversed: reversed,
+            maxDuration: reversed ? Self.maxRevealCloseDuration * speed : .infinity,
+            completion: completion
+        )
+    }
+
+    /// Dismissing should never hold up the next action, even when the apps
+    /// are set to enter slowly.
+    private static let maxRevealCloseDuration = 0.25
+
+    /// Shows the apps that haven't entered yet: once the user starts choosing,
+    /// the animation must not hide the options. Call it for input that keeps
+    /// the switcher open; closing turns the animation around instead.
+    func completeOpenReveal() {
+        guard isOpenAnimating, SwitcherReveal.shared.isPlaying else { return }
+        SwitcherReveal.shared.finish()
+    }
+
     /// Called once the panel has its final frame, just before it is revealed.
     /// Both styles are driven at the NSWindow level: the SwiftUI id-swap
     /// approach races with compositing and produced a full-opacity first
@@ -415,7 +472,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let frame = window.frame
 
         switch style {
-        case .fade:
+        case .fade, .oneByOne:
             window.alphaValue = 0
         case .slide:
             pendingOpenFrame = frame
@@ -458,6 +515,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func playOpenAnimation() {
         let targetFrame = pendingOpenFrame ?? window.frame
         pendingOpenFrame = nil
+        openTargetFrame = targetFrame
+        openStartTime = ProcessInfo.processInfo.systemUptime
+        let generation = animationGeneration
 
         func finish() {
             isOpenAnimating = false
@@ -473,6 +533,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let style = SwitcherAnimation.current
         let duration = style.openDuration * SwitcherAnimation.speed
+
+        if style == .oneByOne {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = duration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                window.animator().alphaValue = 1
+            }
+            playReveal { [weak self] in
+                self?.isOpenAnimating = false
+                self?.resizeWindowToFit()
+            }
+            return
+        }
 
         if style == .drop {
             // Two stages: fall onto (slightly past) the target, then settle
@@ -490,12 +563,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 window.animator().alphaValue = 0.95
                 window.animator().setFrame(overshootFrame, display: false)
             } completionHandler: {
+                guard generation == self.animationGeneration else { return }
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = duration * 0.3
                     context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     self.window.animator().alphaValue = 1
                     self.window.animator().setFrame(targetFrame, display: false)
                 } completionHandler: {
+                    guard generation == self.animationGeneration else { return }
                     self.isOpenAnimating = false
                     self.resizeWindowToFit()
                 }
@@ -511,6 +586,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 window.animator().setFrame(targetFrame, display: false)
             }
         } completionHandler: {
+            guard generation == self.animationGeneration else { return }
             self.isOpenAnimating = false
             self.resizeWindowToFit()
         }
@@ -523,6 +599,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// window is fading out.
     func closeWindowAnimated() {
         guard window.isVisible else { return }
+        let style = SwitcherAnimation.current
+        // Closed while still opening: turn the entrance around.
+        let isReversing = isOpenAnimating
+        // Resetting the mode or the window picker swaps the panel's content,
+        // which leaves nothing to take apart app by app; fade those instead.
+        let keepsContent = appState.drillDownApp == nil && appState.mode == .normal
+            && pendingPresentation == nil && !isClosingAnimated && animationsAllowed
+        let staggersClose = style == .oneByOne && keepsContent
+            && (isReversing || RevealSettings.animatesClose)
+        if keepsContent {
+            appState.closingFilter = appState.typed
+            appState.closingModeID = appState.activeModeID
+        }
+        if staggersClose {
+            playReveal(reversed: true) {}
+        }
         appState.typed = ""
         appState.depth = 0
         appState.mode = .normal
@@ -537,35 +629,34 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self.pendingPresentation = nil
             window.orderOut(nil)
             window.alphaValue = 1
+            SwitcherReveal.shared.reset()
             return
         }
 
-        // An open animation still in flight: snap everything to the final
-        // state and disappear; racing an entrance with an exit looks broken.
-        guard !isOpenAnimating else {
-            isOpenAnimating = false
-            pendingOpenFrame = nil
-            window.orderOut(nil)
-            window.alphaValue = 1
-            return
-        }
-
-        let style = SwitcherAnimation.current
-
-        guard SwitcherAnimation.enabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !isClosingAnimated else {
+        isOpenAnimating = false
+        guard animationsAllowed, !isClosingAnimated else {
             window.orderOut(nil)
             return
         }
         isClosingAnimated = true
 
-        let duration = style.closeDuration * SwitcherAnimation.speed
-        let originalFrame = window.frame
+        // Also retires the completion of an entrance being turned around.
+        animationGeneration += 1
+        let generation = animationGeneration
+        var duration = staggersClose
+            ? SwitcherReveal.shared.duration
+            : style.closeDuration * SwitcherAnimation.speed
+        if isReversing, !staggersClose {
+            // The way back takes no longer than the way in did so far.
+            duration = min(duration, ProcessInfo.processInfo.systemUptime - openStartTime)
+        }
+        let originalFrame = isReversing ? openTargetFrame : window.frame
 
         // Exit frame for styles the reverse their entrance: slide falls, drop
         // rises, scale shrinks centered.
         var exitFrame = originalFrame
         switch style {
-        case .fade:
+        case .fade, .oneByOne:
             break
         case .slide:
             exitFrame.origin.y -= SwitcherAnimation.slideOffset
@@ -585,17 +676,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            // Turning around should show at once, not ease into it.
+            context.timingFunction = CAMediaTimingFunction(name: isReversing ? .linear : .easeIn)
             context.allowsImplicitAnimation = true
             window.animator().alphaValue = 0
-            if style != .fade {
+            if exitFrame != originalFrame {
                 window.animator().setFrame(exitFrame, display: false)
             }
         } completionHandler: {
+            guard generation == self.animationGeneration else { return }
             self.window.orderOut(nil)
             self.window.alphaValue = 1
             self.window.setFrame(originalFrame, display: false)
             self.isClosingAnimated = false
+            self.appState.closingFilter = nil
+            self.appState.closingModeID = nil
+            SwitcherReveal.shared.reset()
         }
     }
 
@@ -676,6 +772,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         DispatchQueue.main.async {
+            self.completeOpenReveal()
             withAnimation(.spring(response: 0.25, dampingFraction: 0.65)) {
                 self.appState.mode = self.appState.mode == mode ? .normal : mode
             }
@@ -765,7 +862,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func currentEntries() -> [any SwitchableApp] {
-        if let id = appState.activeModeID,
+        currentEntries(modeID: appState.activeModeID)
+    }
+
+    func currentEntries(modeID: String?) -> [any SwitchableApp] {
+        if let id = modeID,
            let mode = CustomModeStore.load().first(where: { $0.id.uuidString == id })
         {
             return mode.apps.map { PinnedApp(modeApp: $0) }
@@ -841,6 +942,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func moveKeyboardSelection(_ delta: Int) {
         DispatchQueue.main.async {
+            self.completeOpenReveal()
             self.handSelectionToKeyboard()
             let names = self.keyboardSelectableNames()
             guard !names.isEmpty else {
@@ -858,6 +960,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// smart arrows are on, otherwise step through the list like Tab.
     func moveKeyboardSelection(_ direction: NavigationDirection) {
         DispatchQueue.main.async {
+            self.completeOpenReveal()
             self.handSelectionToKeyboard()
             let names = self.keyboardSelectableNames()
             if KeyboardNavigationSettings.smartArrowsEnabled,
@@ -953,6 +1056,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             in: names
         )
         guard let target, target != appState.selectedName else { return }
+        completeOpenReveal()
         appState.hoveredName = hovered
         appState.selectedName = target
         Haptics.perform(.mouseSelection)
@@ -984,6 +1088,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     closeWindow()
                 }
             case .picker:
+                completeOpenReveal()
                 appState.drillDownApp = running
             case .app:
                 theme.appAction(entry)
@@ -1042,6 +1147,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Queues the entry, or drops it if it's already queued.
     func toggleMultiOpen(named name: String) {
+        completeOpenReveal()
         if let index = appState.multiOpenQueue.firstIndex(of: name) {
             appState.multiOpenQueue.remove(at: index)
         } else {
@@ -1262,6 +1368,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// old content, so this waits for SwiftUI to commit first.
     func animateResizeForModeChange() {
         guard window.isVisible else { return }
+        completeOpenReveal()
         pendingModeResize?.cancel()
         // Raised now so the layout hook can't snap to the new size before
         // the animation starts.
@@ -1532,6 +1639,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     self.pendingDragMouseDown = nil
                     self.dragWasActive = true
+                    self.completeOpenReveal()
                     DispatchQueue.main.async { [weak self] in
                         self?.window.performDrag(with: downEvent)
                     }
@@ -1896,7 +2004,7 @@ extension AppDelegate {
             multiOpenWasHeld = multiOpenHeld
         }
 
-        if keyCode == 53, window.isVisible {
+        if keyCode == 53, isAcceptingKeys {
             DispatchQueue.main.async {
                 if !self.appState.multiOpenQueue.isEmpty {
                     // Cancel the batch but keep the switcher up; releasing
@@ -1923,13 +2031,13 @@ extension AppDelegate {
             return nil
         }
         // Both branches touch AppKit, which must not happen on the tap's thread.
-        if window.isVisible, flags.contains(.maskCommand), keyCode == 43 {
+        if isAcceptingKeys, flags.contains(.maskCommand), keyCode == 43 {
             DispatchQueue.main.async {
                 self.closeWindow()
                 NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
             }
             return nil
-        } else if window.isVisible, flags.contains(.maskCommand), keyCode == 12 {
+        } else if isAcceptingKeys, flags.contains(.maskCommand), keyCode == 12 {
             DispatchQueue.main.async {
                 NSApp.terminate(nil)
             }
@@ -1940,7 +2048,7 @@ extension AppDelegate {
         // selection, Return activates it. Only when no (other) modifiers are
         // held so the summon hotkey and system shortcuts keep working, and the
         // keys are swallowed so they never reach the app behind the panel.
-        if type == .keyDown, window.isVisible,
+        if type == .keyDown, isAcceptingKeys,
            UserDefaults.standard.bool(forKey: "keyboardNavigationEnabled")
         {
             let relevant = flags.intersection([.maskShift, .maskControl, .maskAlternate, .maskCommand])
@@ -2021,7 +2129,7 @@ extension AppDelegate {
         // Once a pick is underway or the close animation has started, the panel is
         // still `isVisible` but no longer the typing target: swallowing keys here
         // ate the first characters typed into the app just switched to.
-        let acceptsTyping = window.isVisible && !isClosingAnimated && !tapPickPending
+        let acceptsTyping = isAcceptingKeys && !tapPickPending
         if acceptsTyping, flags == CGEventFlags(rawValue: 256) || multiOpenTyping {
             // The tap's run loop source lives on the main run loop, so `appState` is
             // updated synchronously here. Deferring it with `DispatchQueue.main.async`
@@ -2100,6 +2208,7 @@ extension AppDelegate {
                     }
                     return nil
                 }
+                completeOpenReveal()
                 appState.typed = candidate
                 appState.depth += pickerChar.count
                 return nil
@@ -2139,7 +2248,9 @@ extension AppDelegate {
 
     @objc func activeAppChanged() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            guard !self.suppressActiveAppCheck else { return }
+            // Picking an app activates it; that must not cut short the close
+            // animation the pick already started.
+            guard !self.suppressActiveAppCheck, !self.isClosingAnimated else { return }
             if NSWorkspace.shared.frontmostApplication?.bundleIdentifier
                 != Bundle.main.bundleIdentifier
             {

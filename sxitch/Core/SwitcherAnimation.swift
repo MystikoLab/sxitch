@@ -10,6 +10,9 @@ enum SwitcherAnimation: String, CaseIterable {
     case drop
     /// Grow from ~90% size, centered, with a fade.
     case scale
+    /// The panel fades in while its apps enter in turn, driven by
+    /// `SwitcherReveal`.
+    case oneByOne
 
     var displayName: String {
         switch self {
@@ -17,13 +20,14 @@ enum SwitcherAnimation: String, CaseIterable {
         case .slide: "Slide In"
         case .drop: "Drop In"
         case .scale: "Scale In"
+        case .oneByOne: "One by One"
         }
     }
 
     var isPro: Bool {
         switch self {
         case .fade: false
-        case .slide, .drop, .scale: true
+        case .slide, .drop, .scale, .oneByOne: true
         }
     }
 
@@ -77,6 +81,8 @@ enum SwitcherAnimation: String, CaseIterable {
         case .slide: 0.22
         case .drop: 0.28
         case .scale: 0.2
+        // Only the panel's own fade; `RevealTiming` times the apps.
+        case .oneByOne: 0.15
         }
     }
 

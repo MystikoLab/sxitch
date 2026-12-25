@@ -1,6 +1,16 @@
 import AppKit
 import SwiftUI
 
+private struct SwitcherPanelSurface: ViewModifier {
+    let shape: RevealPanelShape
+
+    func body(content: Content) -> some View {
+        content
+            .modernMacBackground(in: shape)
+            .clipShape(shape)
+    }
+}
+
 struct ContentView: View {
     @State private var openApps: [any SwitchableApp] = RunningApp.fetchRunningApps()
     @State private var accessibilityGranted: Bool = AXIsProcessTrusted()
@@ -22,13 +32,13 @@ struct ContentView: View {
     var appDelegate: AppDelegate
 
     private var activeMode: CustomMode? {
-        guard let id = appState.activeModeID else { return nil }
+        guard let id = appState.displayedModeID else { return nil }
         return CustomModeStore.load().first { $0.id.uuidString == id }
     }
 
     private var displayedEntries: [any SwitchableApp] {
-        if appState.activeModeID != nil {
-            return appDelegate.currentEntries()
+        if let id = appState.displayedModeID {
+            return appDelegate.currentEntries(modeID: id)
         }
         return openApps
     }
@@ -36,7 +46,7 @@ struct ContentView: View {
     /// Entries after the typed-prefix filter — the same list every layout
     /// renders, and the space keyboard selection moves through.
     var filteredEntries: [any SwitchableApp] {
-        let typed = appState.typed
+        let typed = appState.closingFilter ?? appState.typed
         guard !typed.isEmpty else { return displayedEntries }
         return displayedEntries.filter { $0.appName.matchesTyped(typed) }
     }
@@ -99,7 +109,7 @@ struct ContentView: View {
                     onSelect: { appDelegate.closeWindow() }
                 )
                 .environment(\.modeTheme, ModeTheme.theme(for: appState.mode))
-                .id("\(appState.mode.rawValue)-\(appState.activeModeID ?? "default")")
+                .id("\(appState.mode.rawValue)-\(appState.displayedModeID ?? "default")")
             } else {
                 VStack(spacing: 0) {
                     if let mode = activeMode, mode.apps.isEmpty {
@@ -131,8 +141,8 @@ struct ContentView: View {
                 .environment(\.modeTheme, ModeTheme.theme(for: appState.mode))
                 // Icon customisation covers the regular switcher (incl. Hide
                 // and Quit); custom modes keep the default look.
-                .environment(\.iconStyle, appState.activeModeID == nil ? iconSettings.style : .default)
-                .id("\(appState.mode.rawValue)-\(appState.activeModeID ?? "default")")
+                .environment(\.iconStyle, appState.displayedModeID == nil ? iconSettings.style : .default)
+                .id("\(appState.mode.rawValue)-\(appState.displayedModeID ?? "default")")
             }
         }
     }
@@ -143,8 +153,7 @@ struct ContentView: View {
             appLayout
         } else {
             appLayout
-                .modernMacBackground(cornerRadius: 30)
-                .clipShape(RoundedRectangle(cornerRadius: 30))
+                .revealingPanel(cornerRadius: 30) { SwitcherPanelSurface(shape: $0) }
         }
     }
 
@@ -160,7 +169,7 @@ struct ContentView: View {
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: appState.typed)
             .animation(.spring(response: 0.25, dampingFraction: 0.65), value: appState.mode)
-            .animation(.spring(response: 0.25, dampingFraction: 0.65), value: appState.activeModeID)
+            .animation(.spring(response: 0.25, dampingFraction: 0.65), value: appState.displayedModeID)
             .onReceive(
                 NSWorkspace.shared.notificationCenter.publisher(
                     for: NSWorkspace.didLaunchApplicationNotification
@@ -405,6 +414,7 @@ struct ContentView: View {
             for: runningApp, pickerAvailable: userState.shared.isPro && windowPickerEnabled
         ) {
         case .picker:
+            appDelegate.completeOpenReveal()
             appState.drillDownApp = runningApp
         case let .window(window):
             let theme = ModeTheme.theme(for: currentMode)

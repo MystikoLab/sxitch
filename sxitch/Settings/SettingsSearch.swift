@@ -55,8 +55,9 @@ enum SettingsSearchIndex {
 
         // Theming › Animation
         SettingsSearchEntry(tabID: "animation", title: "Enable animations", keywords: ["disable", "off"]),
-        SettingsSearchEntry(tabID: "animation", title: "Open / Close Animation", keywords: ["fade", "slide", "drop", "scale", "preview"]),
+        SettingsSearchEntry(tabID: "animation", title: "Open / Close Animation", keywords: ["fade", "slide", "drop", "scale", "one by one", "stagger", "preview"]),
         SettingsSearchEntry(tabID: "animation", title: "Speed", keywords: ["duration", "multiplier"]),
+        SettingsSearchEntry(tabID: "animation", title: "One by One", keywords: ["delay between apps", "app effect", "order", "stagger", "sequence", "animate on close"]),
 
         // Theming › Haptics
         SettingsSearchEntry(tabID: "haptics", title: "Enable haptics", keywords: ["vibration", "disable", "off", "trackpad"]),

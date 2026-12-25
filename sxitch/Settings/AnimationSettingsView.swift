@@ -10,6 +10,11 @@ struct AnimationSettingsView: View, SettingsTab {
     @AppStorage(SwitcherAnimation.speedKey) private var animationSpeed: Double = 1.0
     @AppStorage(SwitcherAnimation.enabledKey) private var animationsEnabled: Bool = true
 
+    @AppStorage(RevealSettings.delayKey) private var revealDelay: Double = RevealSettings.defaultDelay
+    @AppStorage(RevealSettings.effectKey) private var revealEffect: RevealEffect = .scale
+    @AppStorage(RevealSettings.orderKey) private var revealOrder: RevealOrder = .firstToLast
+    @AppStorage(RevealSettings.animateCloseKey) private var revealAnimatesClose: Bool = true
+
     private var usState = userState.shared
 
     @State private var wallpaperURL: URL?
@@ -65,11 +70,15 @@ struct AnimationSettingsView: View, SettingsTab {
                     Text(
                         selectedStyle.isPro
                             ? "Upgrade to Pro to use \(selectedStyle.displayName) on summon."
-                            : "Upgrade to Pro to unlock Slide In, Drop In and Scale In."
+                            : "Upgrade to Pro to unlock Slide In, Drop In, Scale In and One by One."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+            }
+
+            if effectiveStyle == .oneByOne {
+                oneByOneSection
             }
 
             Section("Speed") {
@@ -108,6 +117,51 @@ struct AnimationSettingsView: View, SettingsTab {
         .onChange(of: animationRaw) { _, _ in
             replayToken = UUID()
         }
+        .onChange(of: revealEffect) { _, _ in
+            replayToken = UUID()
+        }
+        .onChange(of: revealOrder) { _, _ in
+            replayToken = UUID()
+        }
+    }
+
+    private var oneByOneSection: some View {
+        Section("One by One") {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Delay between apps")
+                    SettingInfoTip(text: "Shortens automatically when many apps are open, so the switcher never takes too long to appear.")
+                    Spacer()
+                    Text("\(Int((revealDelay * 1000).rounded())) ms")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Slider(value: $revealDelay, in: RevealSettings.delayRange, step: 0.005) { editing in
+                    if !editing {
+                        replayToken = UUID()
+                        performHaptic(.generic)
+                    }
+                }
+            }
+
+            Picker("App effect", selection: $revealEffect) {
+                ForEach(RevealEffect.allCases, id: \.self) { effect in
+                    Text(effect.displayName).tag(effect)
+                }
+            }
+
+            Picker("Order", selection: $revealOrder) {
+                ForEach(RevealOrder.allCases, id: \.self) { order in
+                    Text(order.displayName).tag(order)
+                }
+            }
+
+            HStack {
+                Toggle("Animate on close", isOn: $revealAnimatesClose)
+                SettingInfoTip(text: "Apps leave one by one in the opposite order. When off, or when closing from Hide, Quit or the window picker, the switcher fades out. Closing it while it is still opening always reverses the animation.")
+            }
+        }
+        .disabled(!animationsEnabled)
     }
 
     private var animationBinding: Binding<String> {
@@ -145,6 +199,14 @@ struct AnimationSettingsView: View, SettingsTab {
 
 // MARK: - Showcase
 
+private struct MockPanelSurface: ViewModifier {
+    let shape: RevealPanelShape
+
+    func body(content: Content) -> some View {
+        content.background(.ultraThinMaterial, in: shape)
+    }
+}
+
 /// Wallpaper-backed mock of the switcher that plays the chosen open
 /// animation only when triggered (on appear, selection change, or the play
 /// button) — no self-running loop. Only the mock window animates; the
@@ -158,6 +220,8 @@ struct AnimationShowcase: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = true
+    @StateObject private var reveal = SwitcherReveal()
+    @AppStorage(RevealSettings.orderKey) private var revealOrder: RevealOrder = .firstToLast
 
     var body: some View {
         GeometryReader { geo in
@@ -207,7 +271,7 @@ struct AnimationShowcase: View {
 
     private var transition: AnyTransition {
         switch style {
-        case .fade:
+        case .fade, .oneByOne:
             // Represents the macOS-native window fade.
             .opacity
         case .slide:
@@ -242,8 +306,9 @@ struct AnimationShowcase: View {
     }
 
     private var mockPanel: some View {
-        HStack(spacing: 16) {
-            ForEach(apps) { app in
+        let ranks = revealOrder.ranks(lines: [apps.count])[0]
+        return HStack(spacing: 16) {
+            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                 VStack(spacing: 4) {
                     Image(nsImage: app.icon)
                         .resizable()
@@ -254,29 +319,37 @@ struct AnimationShowcase: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                 }
+                .revealed(rank: ranks[index], by: reveal)
             }
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(.ultraThinMaterial)
-        )
+        .revealingPanel(cornerRadius: 18, by: reveal) { MockPanelSurface(shape: $0) }
         .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
     }
 
     private func play() {
         guard !reduceMotion else {
+            reveal.reset()
             shown = true
             return
         }
         shown = false
+        if style == .oneByOne {
+            reveal.hide()
+        } else {
+            reveal.reset()
+        }
         // Reset without animation, then bring the panel back in on the next
         // frame so the transition runs on every replay.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             withAnimation(.easeOut(duration: openDuration)) {
                 shown = true
             }
+            guard style == .oneByOne else { return }
+            reveal.play(
+                timing: RevealTiming(count: apps.count, delay: RevealSettings.delay, speed: speed)
+            ) {}
         }
     }
 }
