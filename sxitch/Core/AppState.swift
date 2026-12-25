@@ -7,14 +7,17 @@ class AppState: ObservableObject {
     @Published var mode: AppMode = .normal
     @Published var activeModeID: String? = nil
     @Published var drillDownApp: NSRunningApplication? = nil
-    /// Keyboard-navigated selection: the lowercased name of the selected app
+    /// Keyboard- or mouse-driven selection: the lowercased name of the selected app
     /// entry, or the window title of the selected window while drilling down.
-    /// Maps to nothing when keyboard navigation is disabled.
+    /// Maps to nothing when both kinds of navigation are disabled.
     @Published var selectedName: String? = nil
+    /// `selectedName` when hovering selected it. Set before `selectedName`,
+    /// whose change publishes both.
+    var hoveredName: String?
     /// Lowercased names of the entries queued while the multi-open modifier
     /// is held, in selection order. Runs (and empties) on release.
     @Published var multiOpenQueue: [String] = []
     /// On-screen positions of the selectable items, reported by the current
-    /// layout for arrow-key navigation. Not published: only read on keypress.
+    /// layout for arrow-key and mouse navigation. Not published: only read on input.
     var navigationLayout = NavigationLayout()
 }

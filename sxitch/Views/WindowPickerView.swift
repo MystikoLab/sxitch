@@ -219,11 +219,13 @@ private struct ScrollSelectionIntoView: ViewModifier {
     let selection: String?
     let ids: [String]
 
+    @Environment(\.hoveredSelection) private var hoveredSelection
+
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
             content
                 .onChange(of: selection) { _, newValue in
-                    guard let newValue, ids.contains(newValue) else { return }
+                    guard let newValue, newValue != hoveredSelection, ids.contains(newValue) else { return }
                     withAnimation(.easeOut(duration: 0.12)) {
                         proxy.scrollTo(newValue, anchor: .center)
                     }

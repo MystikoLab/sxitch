@@ -13,6 +13,7 @@ struct HapticsSettingsView: View, SettingsTab {
     @AppStorage("hapticSwitchApp") private var switchApp: Bool = true
     @AppStorage("hapticModeSwitch") private var modeSwitch: Bool = true
     @AppStorage("hapticCustomModeSwitch") private var customModeSwitch: Bool = true
+    @AppStorage("hapticMouseSelection") private var mouseSelection: Bool = true
     @AppStorage("hapticOnboarding") private var onboarding: Bool = true
     @AppStorage("hapticPattern") private var patternRaw: String = HapticPattern.generic.rawValue
 
@@ -63,6 +64,7 @@ struct HapticsSettingsView: View, SettingsTab {
                 Toggle("When switching to an app", isOn: $switchApp)
                 Toggle("When switching modes (hide / quit / normal)", isOn: $modeSwitch)
                 Toggle("When switching to a custom mode", isOn: $customModeSwitch)
+                Toggle("When the mouse moves the selection", isOn: $mouseSelection)
             } header: {
                 InfoTipHeader(
                     title: "Switcher Feedback",
@@ -128,6 +130,11 @@ struct HapticsSettingsView: View, SettingsTab {
             }
         }
         .onChange(of: customModeSwitch) { _, on in
+            if on {
+                preview()
+            }
+        }
+        .onChange(of: mouseSelection) { _, on in
             if on {
                 preview()
             }
