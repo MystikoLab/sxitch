@@ -88,6 +88,8 @@ struct LayoutPreviewCard: View {
         case "list": return 3
         case "circle": return 5
         case "scrollList": return 3
+        case LayoutStyle.arc: return 5
+        case LayoutStyle.swatches: return 3
         default: return 4
         }
     }
@@ -98,6 +100,8 @@ struct LayoutPreviewCard: View {
         case "list": listPreview
         case "circle": circlePreview
         case "scrollList": scrollListPreview
+        case LayoutStyle.arc: arcPreview
+        case LayoutStyle.swatches: swatchesPreview
         default: gridPreview
         }
     }
@@ -133,6 +137,33 @@ struct LayoutPreviewCard: View {
         }
     }
 
+    private var arcPreview: some View {
+        let count = slotCount
+        let radius: CGFloat = 26
+        return ZStack {
+            ForEach(0 ..< count, id: \.self) { index in
+                let angle = -Double.pi + Double(index) / Double(count - 1) * .pi
+                QuadSlot(isActive: activeIndex == index && isAnimating, size: 12, tint: slotTint)
+                    .offset(x: radius * cos(angle), y: radius * sin(angle) + radius / 2)
+            }
+        }
+    }
+
+    /// Three strips fanned out from an upright one.
+    private var swatchesPreview: some View {
+        ZStack {
+            ForEach(0 ..< slotCount, id: \.self) { index in
+                let isActive = activeIndex == index && isAnimating
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(isActive ? slotTint : Color.primary.opacity(0.18))
+                    .frame(width: 12, height: [40, 26, 34][index])
+                    .frame(height: 40, alignment: .bottom)
+                    .rotationEffect(.degrees(Double(index) * 14), anchor: UnitPoint(x: 0.5, y: 2))
+            }
+        }
+        .offset(x: -18)
+    }
+
     private var scrollListPreview: some View {
         VStack(spacing: 4) {
             ForEach(0 ..< slotCount, id: \.self) { index in
@@ -156,7 +187,7 @@ private struct PreviewBackdrop: ViewModifier {
     let style: String
 
     func body(content: Content) -> some View {
-        if style == "circle" {
+        if LayoutStyle.floatsFree(style) {
             content
         } else {
             content

@@ -46,9 +46,17 @@ struct ContentView: View {
     /// Entries after the typed-prefix filter — the same list every layout
     /// renders, and the space keyboard selection moves through.
     var filteredEntries: [any SwitchableApp] {
-        let typed = appState.closingFilter ?? appState.typed
-        guard !typed.isEmpty else { return displayedEntries }
-        return displayedEntries.filter { $0.appName.matchesTyped(typed) }
+        let typed = displayedFilter
+        let entries = typed.isEmpty
+            ? displayedEntries
+            : displayedEntries.filter { $0.appName.matchesTyped(typed) }
+        guard layoutStyle == LayoutStyle.swatches else { return entries }
+        return SwatchGrouping.arranged(entries, typed: typed) { $0.appName }
+    }
+
+    /// The typed prefix on show, which a closing panel keeps.
+    private var displayedFilter: String {
+        appState.closingFilter ?? appState.typed
     }
 
     private var filteredDrillWindows: [WindowInfo] {
@@ -128,7 +136,7 @@ struct ContentView: View {
                     } else {
                         AnyAppLayout(
                             apps: filteredEntries,
-                            typed: appState.typed,
+                            typed: displayedFilter,
                             onTap: handleAppTap,
                             selection: appState.selectedName,
                             layoutStyle: layoutStyle
@@ -147,9 +155,18 @@ struct ContentView: View {
         }
     }
 
+    /// Whether what's on screen brings its own glass. The window picker and
+    /// the empty-mode message need the panel in the layouts that don't draw them.
+    private var floatsFree: Bool {
+        if appState.drillDownApp != nil {
+            return LayoutStyle.usesRadialWindowPicker(layoutStyle)
+        }
+        return LayoutStyle.floatsFree(layoutStyle) && activeMode?.apps.isEmpty != true
+    }
+
     @ViewBuilder
     private var switcher: some View {
-        if layoutStyle == "circle" {
+        if floatsFree {
             appLayout
         } else {
             appLayout

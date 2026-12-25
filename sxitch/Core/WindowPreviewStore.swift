@@ -61,8 +61,8 @@ enum WindowPreviewSettings {
     /// grid wraps.
     static let maxRowWidthFraction: CGFloat = 0.8
 
-    /// Only the grid shows thumbnails: list rows get too tall and radial
-    /// rings are too cramped.
+    /// Only the grid shows thumbnails: list rows get too tall, radial rings
+    /// are too cramped and swatches would get too wide.
     static func layoutSupportsPreviews(_ style: String) -> Bool {
         style == "grid"
     }

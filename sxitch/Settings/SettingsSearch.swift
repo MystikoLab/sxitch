@@ -25,7 +25,7 @@ enum SettingsSearchIndex {
         // General › Mouse
         SettingsSearchEntry(tabID: "mouse", title: "Mouse Selection", keywords: ["cursor", "pointer", "trackpad", "click", "hover", "pie"]),
         SettingsSearchEntry(tabID: "mouse", title: "Sensitivity", keywords: ["speed", "distance", "cursor", "threshold"]),
-        SettingsSearchEntry(tabID: "mouse", title: "Use Mouse Selection In", keywords: ["layout", "grid", "list", "circle", "window picker"]),
+        SettingsSearchEntry(tabID: "mouse", title: "Use Mouse Selection In", keywords: ["layout", "grid", "list", "circle", "arc", "swatches", "window picker"]),
 
         // General › App
         SettingsSearchEntry(tabID: "app", title: "Tab based navigation", keywords: ["keyboard navigation", "tab", "arrow keys", "enter", "return", "selection"]),
@@ -42,7 +42,8 @@ enum SettingsSearchIndex {
         SettingsSearchEntry(tabID: "appearance", title: "Radial selection opacity", keywords: ["highlight", "circle", "keyboard selection", "background"]),
 
         // Theming › Layout
-        SettingsSearchEntry(tabID: "layout", title: "Layout", keywords: ["grid", "list", "circle", "scrollable", "scroll list"]),
+        SettingsSearchEntry(tabID: "layout", title: "Layout", keywords: ["grid", "list", "circle", "scrollable", "scroll list", "arc", "swatches"]),
+        SettingsSearchEntry(tabID: "layout", title: "Swatches", keywords: ["show key", "letter", "swatch order", "fan", "group", "alphabetical"]),
         SettingsSearchEntry(tabID: "layout", title: "Window Position", keywords: ["screen", "placement", "corner"]),
         SettingsSearchEntry(tabID: "layout", title: "Preview Size", keywords: ["window previews", "thumbnail", "small", "medium", "large"]),
 
