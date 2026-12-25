@@ -393,17 +393,19 @@ struct ContentView: View {
             }
             return
         }
-        let windows = fetchWindowsForApp(runningApp)
         let windowPickerEnabled = UserDefaults.standard.bool(forKey: "windowPickerEnabled")
         let currentMode = appState.mode
 
-        if windows.count > 1, userState.shared.isPro, windowPickerEnabled {
+        switch selectionTarget(
+            for: runningApp, pickerAvailable: userState.shared.isPro && windowPickerEnabled
+        ) {
+        case .picker:
             appState.drillDownApp = runningApp
-        } else if windows.count == 1 {
+        case let .window(window):
             let theme = ModeTheme.theme(for: currentMode)
-            theme.windowAction(windows[0])
+            theme.windowAction(window)
             appDelegate.closeWindow()
-        } else {
+        case .app:
             let theme = ModeTheme.theme(for: currentMode)
             theme.appAction(app)
             if currentMode == .normal {

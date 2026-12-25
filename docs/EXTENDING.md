@@ -237,8 +237,7 @@ The window picker is decoupled from `AppMode` via `ModeTheme`. To change what ha
 static let normal = ModeTheme(
     ...
     windowAction: { window in
-        AXUIElementPerformAction(window.axElement, kAXRaiseAction as CFString)
-        window.ownerApp.activate(options: [])
+        window.focus() // restores if minimized, raises, activates the app
     }
 )
 ```
@@ -249,8 +248,8 @@ To add behavior that triggers **before** the window picker appears (e.g., analyt
 ```swift
 func handleAppTap(_ app: RunningApp) {
     // Your pre-picker logic here
-    let windows = fetchWindowsForApp(app.app)
     let windowPickerEnabled = UserDefaults.standard.bool(forKey: "windowPickerEnabled")
+    // selectionTarget(for:pickerAvailable:) decides: picker, single window or app
     ...
 }
 ```

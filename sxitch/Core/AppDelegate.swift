@@ -231,6 +231,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             KeyboardNavigationSettings.smartArrowsKey: true,
             KeyboardNavigationSettings.radialSelectionOpacityKey: 0.25,
             "windowPickerEnabled": true,
+            OffSpaceWindows.enabledKey: true,
             "switcherAnimationStyle": SwitcherAnimation.fade.rawValue,
             "animationSpeedMultiplier": 1.0,
             "openCloseAnimationsEnabled": true,
@@ -891,18 +892,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         var didSwitch = false
 
         if let running = entry.runningApplication {
-            let windows = fetchWindowsForApp(running)
-            if windows.count == 1 {
-                theme.windowAction(windows[0])
+            switch selectionTarget(for: running, pickerAvailable: proState.isPro && windowPickerEnabled) {
+            case let .window(window):
+                theme.windowAction(window)
                 didSwitch = true
                 if appState.mode == .normal {
                     closeWindow()
                 }
-            } else if windows.count > 1, proState.isPro,
-                      windowPickerEnabled
-            {
+            case .picker:
                 appState.drillDownApp = running
-            } else {
+            case .app:
                 theme.appAction(entry)
                 didSwitch = true
                 if appState.mode == .normal {
