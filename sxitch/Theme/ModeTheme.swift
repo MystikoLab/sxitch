@@ -25,8 +25,7 @@ struct ModeTheme {
         },
         windowAction: { window in
             SwitchAlertController.shared.show(.opening, appName: window.ownerApp.localizedName ?? "App")
-            AXUIElementPerformAction(window.axElement, kAXRaiseAction as CFString)
-            window.ownerApp.activate(options: [])
+            window.focus()
         }
     )
 
