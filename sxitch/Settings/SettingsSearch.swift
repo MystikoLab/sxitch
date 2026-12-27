@@ -19,6 +19,7 @@ enum SettingsSearchIndex {
         // General › Keyboard
         SettingsSearchEntry(tabID: "keyboard", title: "Switcher Hotkey", keywords: ["modifier", "summon", "shortcut", "other key"]),
         SettingsSearchEntry(tabID: "keyboard", title: "Mode Hotkeys", keywords: ["hide mode", "quit mode", "normal mode"]),
+        SettingsSearchEntry(tabID: "keyboard", title: "Keyboard Layouts", keywords: ["latin", "russian", "cyrillic", "greek", "hebrew", "language", "input source", "non-latin"]),
         SettingsSearchEntry(tabID: "keyboard", title: "App Launch Hotkeys", keywords: ["launch", "open app"]),
         SettingsSearchEntry(tabID: "keyboard", title: "Key Overrides", keywords: ["remap", "keys", "custom"]),
 

@@ -216,6 +216,7 @@ First-run wizard with pages:
 - **Mode UX fixes** (#34) — Escape backs out of a custom mode first; mode panels swap in place, no flicker, forced resize
 
 ### v1.5 (unreleased — current main)
+- **Non-Latin keyboard layouts** (on by default) — When the typed keys match nothing in the active layout (Russian, Greek, Hebrew, ...), all of them are reread in the last used Latin layout, for apps and window titles. Toggle in Settings → Keyboard, persisted as `latinLayoutFallbackEnabled` (Core/TypedKeys.swift)
 - **Mouse selection** (Pro, off by default) — Hovering an app selects it, anywhere else the screen is split into equal slices around the switcher, one per app; a click anywhere picks the selection (or queues it with the multi-open modifier held); right-click outside or Escape closes. Sensitivity, per-layout and window picker toggles in Settings → Mouse, haptic in Settings → Haptics (Core/MouseSelection.swift)
 - **Right-click context menu** (#37, Pro) — Blacklist, Rename, Add to custom mode, Pin/unpin on any switcher entry
 - **Pinned apps** (#38) — Pinned apps always remain visible at the top of the switcher (persisted as `pinned_app_urls`)
