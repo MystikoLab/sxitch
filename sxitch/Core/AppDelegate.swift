@@ -229,6 +229,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             "hotkey_keycode": 256,
             "keyboardNavigationEnabled": true,
             KeyboardNavigationSettings.smartArrowsKey: true,
+            LayoutFallbackSettings.enabledKey: true,
             KeyboardNavigationSettings.radialSelectionOpacityKey: 0.25,
             "windowPickerEnabled": true,
             OffSpaceWindows.enabledKey: true,
@@ -1941,9 +1942,47 @@ extension AppDelegate {
         return pickerCharacter(chars, length: length)
     }
 
-    /// The character `keyCode` types with no modifiers, in the current layout.
-    private func unmodifiedCharacter(keyCode: Int64) -> String? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+    /// What the key types in the active layout, and in the Latin one to fall
+    /// back to. nil if it's typeable in neither.
+    private func typedKey(from event: CGEvent, keyCode: Int64, ignoringModifiers: Bool) -> TypedKey? {
+        let native = ignoringModifiers
+            ? unmodifiedCharacter(
+                keyCode: keyCode, in: TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
+            )
+            : typedCharacter(from: event)
+        // The user's last used Latin layout, so AZERTY or Dvorak is respected.
+        // It is the active layout itself when that one is already Latin.
+        let fallback = LayoutFallbackSettings.enabled
+            ? unmodifiedCharacter(
+                keyCode: keyCode,
+                in: TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue()
+            )
+            : nil
+        guard native != nil || fallback != nil else { return nil }
+        let overrides = proState.isPro ? UserDefaults.standard.keyOverrides : [:]
+        return TypedKey(
+            native: native.map { overrides[$0] ?? $0 },
+            fallback: fallback.map { overrides[$0] ?? $0 }
+        )
+    }
+
+    /// The first reading of the typed keys that matches anything, with its matches.
+    private func firstMatch<Item>(
+        _ candidates: [TypedKeys], in items: [Item], name: (Item) -> String
+    ) -> (keys: TypedKeys, items: [Item])? {
+        for keys in candidates {
+            let typed = keys.text
+            let matching = items.filter { name($0).matchesTyped(typed) }
+            if !matching.isEmpty {
+                return (keys, matching)
+            }
+        }
+        return nil
+    }
+
+    /// The character `keyCode` types with no modifiers, in the layout `source`.
+    private func unmodifiedCharacter(keyCode: Int64, in source: TISInputSource?) -> String? {
+        guard let source,
               let layoutPointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return nil }
         let layoutData = Unmanaged<CFData>.fromOpaque(layoutPointer).takeUnretainedValue() as Data
@@ -2149,38 +2188,29 @@ extension AppDelegate {
             // to match and was swallowed — fast typing lost letters whenever the main
             // thread was busy.
             assert(Thread.isMainThread)
-            // Backspace: remove the last typed character so a typo doesn't force
+            // Backspace: undo the last typed key so a typo doesn't force
             // Escape + full retype.
             if keyCode == 51, !appState.typed.isEmpty {
-                let removed = appState.typed.removeLast()
-                appState.depth = max(0, appState.depth - String(removed).count)
+                var keys = appState.typedKeys
+                keys.removeLast()
+                appState.setTyped(keys)
                 return nil
             }
             // The modifier changes what the key produces (⇧1 is "!", ⌥a is
             // "å"), so read the key as if it were pressed on its own.
-            if let letter = multiOpenTyping ? unmodifiedCharacter(keyCode: keyCode) : typedCharacter(from: event) {
-                let raw = String(letter)
-                let pickerChar: String
-                if proState.isPro {
-                    let overrides = UserDefaults.standard.keyOverrides
-                    pickerChar = overrides[raw] ?? raw
-                } else {
-                    pickerChar = raw
-                }
+            if let key = typedKey(from: event, keyCode: keyCode, ignoringModifiers: multiOpenTyping) {
                 // Separators are skipped when matching, so typing one would
                 // only desync the badge position; swallow it.
-                if pickerChar.allSatisfy(\.isTypedMatchSeparator) {
+                if (key.native ?? key.fallback ?? "").allSatisfy(\.isTypedMatchSeparator) {
                     return nil
                 }
-                let candidate = appState.typed + pickerChar
+                let candidates = appState.typedKeys.candidates(appending: key)
 
                 if appState.drillDownApp != nil {
                     // Window-picking mode: match against window titles for this app
-                    let allWindows = tapDrillWindows()
-                    let matchingWindows = allWindows.filter {
-                        $0.title.matchesTyped(candidate)
-                    }
-                    if matchingWindows.isEmpty {
+                    guard let (keys, matchingWindows) = firstMatch(
+                        candidates, in: tapDrillWindows(), name: { $0.title }
+                    ) else {
                         return nil
                     }
                     if matchingWindows.count == 1 {
@@ -2198,16 +2228,14 @@ extension AppDelegate {
                         }
                         return nil
                     }
-                    appState.typed = candidate
-                    appState.depth += pickerChar.count
+                    appState.setTyped(keys)
                     return nil
                 }
 
                 // App-picking mode: match against app names (unchanged)
-                let matchingNames = tapAppNames().filter { app in
-                    app.matchesTyped(candidate)
-                }
-                if matchingNames.isEmpty {
+                guard let (keys, matchingNames) = firstMatch(
+                    candidates, in: tapAppNames(), name: { $0 }
+                ) else {
                     return nil
                 }
                 if matchingNames.count == 1 {
@@ -2220,8 +2248,7 @@ extension AppDelegate {
                     return nil
                 }
                 completeOpenReveal()
-                appState.typed = candidate
-                appState.depth += pickerChar.count
+                appState.setTyped(keys)
                 return nil
             }
         }
