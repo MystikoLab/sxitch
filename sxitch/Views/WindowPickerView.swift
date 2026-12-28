@@ -29,11 +29,46 @@ struct WindowPickerView: View {
         thumbnailWidth.map { $0 + 16 } ?? 80
     }
 
-    /// Wide enough for two thumbnail columns, never narrower than the
+    /// Gap between grid cells, and the padding around the grid.
+    private static let gridSpacing: CGFloat = 12
+
+    /// Two thumbnail columns while their rows fit the height limit, then as
+    /// many more as it takes, up to the width limit. Past that it scrolls.
+    private var thumbnailColumnCount: Int {
+        let spacing = Self.gridSpacing
+        let maxWidth = WindowPreviewSettings.screenSize.width * WindowPreviewSettings.maxRowWidthFraction
+        let maxColumns = max(2, Int((maxWidth - spacing) / (gridCellMinimum + spacing)))
+
+        // Mirrors windowStack and windowGridCell: the header, then rows of a
+        // thumbnail over a two-line title, with 8 of padding on each side.
+        let headerHeight: CGFloat = 41
+        let titleHeight: CGFloat = 28
+        let rowHeight = WindowPreviewSettings.height + 6 + titleHeight + 16
+        let maxRows = max(1, Int((maxPanelHeight - headerHeight - spacing) / (rowHeight + spacing)))
+
+        let needed = (windows.count + maxRows - 1) / maxRows // ceil(count / maxRows)
+        return min(maxColumns, max(2, needed))
+    }
+
+    private var gridColumns: [GridItem] {
+        guard thumbnailWidth != nil else { return [GridItem(.adaptive(minimum: 80, maximum: 100))] }
+        return Array(
+            repeating: GridItem(.fixed(gridCellMinimum), spacing: Self.gridSpacing),
+            count: thumbnailColumnCount
+        )
+    }
+
+    /// Wide enough for the thumbnail columns, never narrower than the
     /// icon-only picker.
     private var panelWidth: CGFloat {
         guard thumbnailWidth != nil else { return 300 }
-        return max(300, gridCellMinimum * 2 + 12 + 24)
+        let columns = CGFloat(thumbnailColumnCount)
+        return max(300, columns * (gridCellMinimum + Self.gridSpacing) + Self.gridSpacing)
+    }
+
+    private var maxPanelHeight: CGFloat {
+        guard thumbnailWidth != nil else { return 400 }
+        return WindowPreviewSettings.screenSize.height * WindowPreviewSettings.maxPickerHeightFraction
     }
 
     var body: some View {
@@ -91,17 +126,14 @@ struct WindowPickerView: View {
                 ScrollViewReader { _ in
                     ScrollView {
                         LazyVGrid(
-                            columns: [GridItem(.adaptive(
-                                minimum: gridCellMinimum,
-                                maximum: thumbnailWidth == nil ? 100 : gridCellMinimum
-                            ))],
-                            spacing: 12
+                            columns: gridColumns,
+                            spacing: Self.gridSpacing
                         ) {
                             ForEach(windows) { window in
                                 windowGridCell(window)
                             }
                         }
-                        .padding(12)
+                        .padding(Self.gridSpacing)
                     }
                     .scrollSelectionIntoView(selection, ids: windows.map(\.title))
                 }
@@ -109,7 +141,7 @@ struct WindowPickerView: View {
             }
         }
         .frame(width: panelWidth)
-        .frame(maxHeight: thumbnailWidth == nil ? 400 : 560)
+        .frame(maxHeight: maxPanelHeight)
     }
 
     private func windowGridCell(_ window: WindowInfo) -> some View {
