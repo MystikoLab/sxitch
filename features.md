@@ -35,6 +35,8 @@ A macOS app switcher built with Rust and Iced.
 
 - **Grid Layout** — Horizontal row of app icons with key badges (70×70 icons)
 - **List Layout** — Vertical list with icon (28×28), name, mode icon, key text
+- **Arc Layout** — Apps on an arc over the top that widens with the number of apps, up to a half circle before another arc is added around it (up to 270° when the screen is too small)
+- **Swatches Layout** — Apps grouped by starting letter on at most five strips fanned out like a paint deck, small letters sharing a strip with their keys as separators. Typing folds the other strips under the matching one, which then splits by the next letter; configurable key labels and order
 - Selected item has highlighted background and border
 - **9 Screen Positions** — Default, Top/Middle/Bottom × Center/Left/Right
 - **Dynamic window sizing** based on app count and layout

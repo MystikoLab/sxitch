@@ -272,6 +272,7 @@ final class SwitcherReveal: NSObject, ObservableObject {
 private struct RevealModifier: ViewModifier {
     @ObservedObject var reveal: SwitcherReveal
     let rank: Int
+    let anchor: UnitPoint
 
     @AppStorage(RevealSettings.effectKey) private var effect: RevealEffect = .scale
 
@@ -281,7 +282,7 @@ private struct RevealModifier: ViewModifier {
         content.animation(nil) { view in
             view
                 .opacity(progress)
-                .scaleEffect(effect == .scale ? RevealEffect.startScale + (1 - RevealEffect.startScale) * progress : 1)
+                .scaleEffect(effect == .scale ? RevealEffect.startScale + (1 - RevealEffect.startScale) * progress : 1, anchor: anchor)
                 .offset(y: effect == .slide ? RevealEffect.slideOffset * (1 - progress) : 0)
         }
         // Outside the effects, so it measures the app's resting place.
@@ -298,8 +299,9 @@ private struct RevealModifier: ViewModifier {
 
 extension View {
     /// Takes part in the One by One animation as the app at `rank`.
-    func revealed(rank: Int, by reveal: SwitcherReveal = .shared) -> some View {
-        modifier(RevealModifier(reveal: reveal, rank: rank))
+    /// `anchor` is the point it scales up from.
+    func revealed(rank: Int, by reveal: SwitcherReveal = .shared, anchor: UnitPoint = .center) -> some View {
+        modifier(RevealModifier(reveal: reveal, rank: rank, anchor: anchor))
     }
 }
 

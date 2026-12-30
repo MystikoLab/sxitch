@@ -254,6 +254,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         ])
         UserDefaults.standard.register(defaults: MouseSelectionSettings.defaults)
         UserDefaults.standard.register(defaults: RevealSettings.defaults)
+        UserDefaults.standard.register(defaults: SwatchSettings.defaults)
         if #available(macOS 26.0, *) {
             UserDefaults.standard.register(defaults: [
                 "liquidGlass": true,
@@ -429,6 +430,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         SwitcherAnimation.enabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
+    /// How many turns the reveal takes: one per app, or per swatch.
+    private var revealTurnCount: Int {
+        let names = keyboardSelectableNames()
+        guard appState.drillDownApp == nil, LayoutStyle.current == LayoutStyle.swatches else { return names.count }
+        return SwatchGrouping.swatches(names, typed: appState.typed) { $0 }.count
+    }
+
     /// Plays the apps in (or out, when `reversed`) one at a time.
     private func playReveal(reversed: Bool = false, completion: @escaping () -> Void) {
         let speed = SwitcherAnimation.speed
@@ -437,7 +445,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         reveal.onStep = { [weak self] in self?.window.invalidateShadow() }
         reveal.play(
             timing: RevealTiming(
-                count: keyboardSelectableNames().count,
+                count: revealTurnCount,
                 delay: RevealSettings.delay,
                 speed: speed
             ),
@@ -937,7 +945,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 .filter { $0.title.matchesTyped(typed) }
                 .map(\.title)
         }
-        return tapAppNames().filter { $0.matchesTyped(typed) }
+        let names = tapAppNames().filter { $0.matchesTyped(typed) }
+        guard LayoutStyle.current == LayoutStyle.swatches else { return names }
+        // Tab follows the swatches as they are drawn.
+        return SwatchGrouping.arranged(names, typed: typed) { $0 }
     }
 
     func moveKeyboardSelection(_ delta: Int) {

@@ -37,7 +37,7 @@ struct WindowPickerView: View {
     }
 
     var body: some View {
-        if layoutStyle == "circle" {
+        if LayoutStyle.usesRadialWindowPicker(layoutStyle) {
             WindowPickerCircleLayout(
                 windows: windows,
                 appName: appName,
