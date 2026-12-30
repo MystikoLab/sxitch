@@ -67,8 +67,7 @@ enum SettingsSearchIndex {
         SettingsSearchEntry(tabID: "alerts", title: "Alert Position", keywords: ["bottom", "screen", "switcher", "placement"]),
 
         // Account
-        SettingsSearchEntry(tabID: "account", title: "License Status", keywords: ["pro", "free", "activated"]),
-        SettingsSearchEntry(tabID: "account", title: "Pro Mode", keywords: ["free mode", "disable pro", "debugging", "revert", "toggle"]),
+        SettingsSearchEntry(tabID: "account", title: "License Status", keywords: ["pro", "trial", "expired", "activated"]),
         SettingsSearchEntry(tabID: "account", title: "Recover License", keywords: ["lost key", "recover", "resend key"]),
         SettingsSearchEntry(tabID: "account", title: "License Key", keywords: ["view key", "copy key"]),
         SettingsSearchEntry(tabID: "account", title: "Activate Pro", keywords: ["license", "key", "code", "unlock"]),

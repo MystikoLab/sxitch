@@ -17,11 +17,11 @@ struct sxitchApp: App {
     var body: some Scene {
         MenuBarExtra(isInserted: $showMenuIcon) {
             Label {
-                if appState.isPro {
-                    Text("Sxitch Pro")
+                if appState.hasValidLicense {
+                    Text(appState.accessTitle)
                 } else {
-                    Button("Sxitch Free") {
-                        if let url = URL(string: "https://sxitch.app") {
+                    Button("\(appState.accessTitle) · Buy Sxitch") {
+                        if let url = URL(string: PRICING_URL) {
                             NSWorkspace.shared.open(url)
                         }
                     }

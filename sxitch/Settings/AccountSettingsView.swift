@@ -16,41 +16,23 @@ struct AccountSettingsView: View, SettingsTab {
     @State private var isKeyHovered = false
     @State private var didCopyKey = false
     @State private var didCopyInfo = false
-    @State private var showsDisableProModeDialog = false
     @State private var showsDeactivateDialog = false
     @State private var isDeactivating = false
     @State private var deactivateError: String? = nil
-
-    /// Drives the Pro Mode toggle. Turning it off asks for confirmation
-    /// before clearing `isPro`; turning it on re-runs the Polar validation
-    /// before Pro features come back. While the re-check is in flight the
-    /// toggle reads as on.
-    private var proModeBinding: Binding<Bool> {
-        Binding(
-            get: { appState.isPro || appState.isCheckingLicense },
-            set: { newValue in
-                if newValue {
-                    Task { await appState.checkCurrentActivationStatus(force: true) }
-                } else {
-                    showsDisableProModeDialog = true
-                }
-            }
-        )
-    }
 
     private var appState = userState.shared
 
     var body: some View {
         Form {
             Section {
-                if appState.isCheckingLicense {
+                if appState.isCheckingLicense, !appState.isPro {
                     HStack {
                         ProgressView()
                             .controlSize(.small)
                         Text("Verifying your license status...")
                             .foregroundColor(.secondary)
                     }
-                } else if appState.isPro {
+                } else if appState.hasValidLicense {
                     HStack {
                         Image(systemName: "checkmark.seal.fill")
                             .foregroundColor(.green)
@@ -106,38 +88,30 @@ struct AccountSettingsView: View, SettingsTab {
                     .animation(.easeInOut(duration: 0.15), value: isKeyHovered)
                 } else {
                     HStack {
-                        Image(systemName: "xmark.seal.fill")
-                            .foregroundColor(.secondary)
-                        Text("Free Version")
-                            .font(.headline)
+                        Image(systemName: appState.isPro ? "clock.badge.checkmark.fill" : "lock.fill")
+                            .foregroundColor(appState.isPro ? .green : .secondary)
+                            .imageScale(.large)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(appState.accessTitle)
+                                .font(.headline)
+                            Text(trialDetail)
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        if !appState.isPro {
+                            Button("Check Again") {
+                                Task { await appState.refreshAccess() }
+                            }
+                        }
                     }
+                    .padding(.vertical, 4)
                 }
             } header: {
                 Text("License Status")
             }
 
             if appState.hasValidLicense {
-                Section {
-                    HStack(spacing: 8) {
-                        Toggle("Pro Mode", isOn: proModeBinding)
-                        SettingInfoTip(text: "Made for debugging free mode")
-                    }
-                    Text("Turn off to debug the free experience. Applies to this session only and resets on relaunch.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !appState.isPro {
-                        Button("Revert to Pro") {
-                            Task { await appState.checkCurrentActivationStatus(force: true) }
-                        }
-                        .disabled(appState.isCheckingLicense)
-                        .help("Re-validate your license to restore Pro Mode")
-                    }
-                } header: {
-                    Text("Pro Mode")
-                }
-            }
-
-            if appState.isPro {
                 Section {
                     HStack(spacing: 8) {
                         Text("Email")
@@ -185,10 +159,10 @@ struct AccountSettingsView: View, SettingsTab {
                 }
             }
 
-            if !appState.isPro {
+            if !appState.hasValidLicense {
                 Section {
                     TextField("XXXX-XXXX-XXXX-XXXX", text: $licenseKey)
-                        .disabled(isActivating || appState.isCheckingLicense)
+                        .disabled(isActivating)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
 
@@ -223,7 +197,7 @@ struct AccountSettingsView: View, SettingsTab {
                 } header: {
                     InfoTipHeader(
                         title: "Activate Pro",
-                        tip: "Enter the license key received upon purchase to unlock Pro features."
+                        tip: "Enter the license key received upon purchase to keep using Sxitch after the trial."
                     )
                 }
                 Section {
@@ -309,18 +283,6 @@ struct AccountSettingsView: View, SettingsTab {
         }
         .formStyle(.grouped)
         .confirmationDialog(
-            "Turn off Pro Mode?",
-            isPresented: $showsDisableProModeDialog,
-            titleVisibility: .visible
-        ) {
-            Button("Turn Off", role: .destructive) {
-                appState.isPro = false
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Pro features will be locked until you turn Pro Mode back on.")
-        }
-        .confirmationDialog(
             "Deactivate this Mac?",
             isPresented: $showsDeactivateDialog,
             titleVisibility: .visible
@@ -330,18 +292,30 @@ struct AccountSettingsView: View, SettingsTab {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This frees one of your license's 3 activation slots. Pro features will be locked on this Mac until you activate again.")
+            Text("This frees one of your license's 3 activation slots. Once your free trial is over, Sxitch stays locked on this Mac until you activate again.")
         }
         .task {
-            await appState.checkCurrentActivationStatus()
+            if !appState.isPro {
+                await appState.refreshAccess()
+            } else {
+                appState.recheckTrialIfStale()
+            }
             loadStoredKey()
         }
-        .onChange(of: appState.isPro) { _, isPro in
-            if isPro {
+        .onChange(of: appState.hasValidLicense) { _, isLicensed in
+            if isLicensed {
                 loadStoredKey()
             } else {
                 storedKey = nil
             }
+        }
+    }
+
+    private var trialDetail: String {
+        switch appState.trialStatus {
+        case .active: "Every feature is included in the \(TRIAL_DAYS)-day trial."
+        case .expired: "Buy Sxitch or enter a license key to keep using it."
+        case .unknown, .unverified: "Connect to the internet to verify your trial."
         }
     }
 
@@ -375,7 +349,7 @@ struct AccountSettingsView: View, SettingsTab {
     }
 
     private func loadStoredKey() {
-        guard appState.isPro else { return }
+        guard appState.hasValidLicense else { return }
         storedKey = (try? getCredentials()).map { _, keyId in keyId } ?? ""
     }
 
@@ -441,13 +415,11 @@ struct AccountSettingsView: View, SettingsTab {
             let success = try await activateKey(key: cleanedKey)
             await MainActor.run {
                 if success {
-                    appState.isPro = true
                     appState.hasValidLicense = true
                     licenseKey = ""
                     Task { await appState.refreshLicenseInfo() }
                 } else {
                     errorMessage = "Invalid license key or activation limit reached."
-                    appState.isPro = false
                 }
                 isActivating = false
             }
@@ -476,10 +448,10 @@ struct AccountSettingsView: View, SettingsTab {
 
         do {
             try deleteCredentials()
-            appState.isPro = false
             appState.hasValidLicense = false
             appState.licenseInfo = nil
             storedKey = nil
+            await appState.refreshAccess()
         } catch {
             deactivateError = "Unable to delete"
         }

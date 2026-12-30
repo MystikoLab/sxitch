@@ -154,16 +154,21 @@ func validateKey(key: String, activationId: String) async throws -> Bool {
         return false
     }
 
-    var request = URLRequest(url: url)
+    // Short: a locked summon waits on this before it can show anything.
+    var request = URLRequest(url: url, timeoutInterval: 10)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(reqBody)
 
     let (data, response) = try await URLSession.shared.data(for: request)
 
-    guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
-        return false
+    guard let httpResponse = response as? HTTPURLResponse else { return false }
+    // An outage or rate limit says nothing about the key. Treating it as a
+    // rejection would lock a paying user out of the app.
+    if httpResponse.statusCode >= 500 || httpResponse.statusCode == 429 {
+        throw URLError(.badServerResponse)
     }
+    guard (200 ... 299).contains(httpResponse.statusCode) else { return false }
 
     let body = try JSONDecoder().decode(PolarKeyValidateRes.self, from: data)
     return body.status == "granted"
@@ -202,13 +207,13 @@ let OFFLINE_GRACE_PERIOD: TimeInterval = 14 * 24 * 60 * 60
 
 private let LAST_VALIDATED_ACCOUNT = "last_validated_at"
 
-/// Errors that mean "couldn't reach the server", as opposed to the server
-/// answering. Only these fall back to the cached validation.
+/// Errors that mean "couldn't get an answer" (offline or a server outage), as
+/// opposed to the server rejecting the key. Only these fall back to the cached validation.
 func isConnectivityError(_ error: Error) -> Bool {
     guard let urlError = error as? URLError else { return false }
     switch urlError.code {
     case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
-         .cannotConnectToHost, .timedOut, .dnsLookupFailed:
+         .cannotConnectToHost, .timedOut, .dnsLookupFailed, .badServerResponse:
         return true
     default:
         return false
@@ -230,11 +235,11 @@ func recordValidation(granted: Bool) {
 
 /// True when the last server-confirmed validation is within the grace period.
 /// A stamp in the future (clock rolled back) is treated as invalid.
-func hasRecentValidation(now: Date = Date()) -> Bool {
+func hasRecentValidation() -> Bool {
     guard let raw = try? readKeychainSecret(account: LAST_VALIDATED_ACCOUNT),
           let stamp = TimeInterval(raw)
     else { return false }
-    let elapsed = now.timeIntervalSince1970 - stamp
+    let elapsed = Date().timeIntervalSince1970 - stamp
     return elapsed >= 0 && elapsed <= OFFLINE_GRACE_PERIOD
 }
 
@@ -285,7 +290,7 @@ func deleteCredentials() throws {
 
 // MARK: - Low-Level Keychain Operations
 
-private func saveKeychainSecret(account: String, secret: String) throws {
+func saveKeychainSecret(account: String, secret: String) throws {
     guard let data = secret.data(withAllowedCharacters: .utf8) else {
         throw KeychainError.conversionError
     }
@@ -306,7 +311,7 @@ private func saveKeychainSecret(account: String, secret: String) throws {
     }
 }
 
-private func readKeychainSecret(account: String) throws -> String {
+func readKeychainSecret(account: String) throws -> String {
     let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: APP_NAME,
@@ -329,7 +334,7 @@ private func readKeychainSecret(account: String) throws -> String {
     return secret
 }
 
-private func deleteKeychainSecret(account: String) throws {
+func deleteKeychainSecret(account: String) throws {
     let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: APP_NAME,

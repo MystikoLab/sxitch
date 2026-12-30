@@ -257,7 +257,7 @@ struct ContentView: View {
             }
             .task {
                 if !userState.shared.isPro {
-                    await userState.shared.checkCurrentActivationStatus()
+                    await userState.shared.refreshAccess()
                 }
                 NotificationCenter.default.post(name: .customModesChanged, object: nil)
             }

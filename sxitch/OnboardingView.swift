@@ -755,7 +755,7 @@ struct LicensePage: View {
                     .font(.largeTitle)
                     .fontWeight(.bold)
 
-                Text("Enter the license key you received after purchase to unlock Pro features.")
+                Text("Already bought Sxitch? Enter your license key. Otherwise, continue with the \(TRIAL_DAYS)-day free trial, which includes every feature.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -785,11 +785,11 @@ struct LicensePage: View {
                 )
 
                 Button {
-                    if let url = URL(string: "https://sxitch.app/#pricing") {
+                    if let url = URL(string: PRICING_URL) {
                         NSWorkspace.shared.open(url)
                     }
                 } label: {
-                    Text("Get Pro")
+                    Text("Buy Sxitch")
                 }
                 .buttonStyle(WhitishOutlineStyle())
             }
@@ -836,7 +836,7 @@ struct LicensePage: View {
     @ViewBuilder
     private var skipContent: some View {
         if skipVisible {
-            Button("Skip") {
+            Button(appState.isPro ? "Continue with Free Trial" + (appState.trialTimeLeft.map { " (\($0))" } ?? "") : "Skip") {
                 onSkip()
             }
             .buttonStyle(WhitishGhostStyle())
@@ -854,7 +854,6 @@ struct LicensePage: View {
         do {
             let success = try await activateKey(key: cleanedKey)
             if success {
-                appState.isPro = true
                 appState.hasValidLicense = true
                 licenseKey = ""
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
@@ -863,7 +862,6 @@ struct LicensePage: View {
                 }
             } else {
                 errorMessage = "Invalid license key or activation limit reached."
-                appState.isPro = false
             }
             isActivating = false
         } catch {
@@ -903,9 +901,9 @@ struct FinishPage: View {
             }
 
             HStack(spacing: 12) {
-                if !userState.shared.isPro {
-                    Link(destination: URL(string: "https://sxitch.app/#pricing")!) {
-                        Label("Get Sxitch Pro", systemImage: "star.fill")
+                if !userState.shared.hasValidLicense {
+                    Link(destination: URL(string: PRICING_URL)!) {
+                        Label("Buy Sxitch", systemImage: "star.fill")
                     }
                     .buttonStyle(WhitishGhostStyle())
                 }

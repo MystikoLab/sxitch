@@ -8,13 +8,13 @@ Sxitch is a native macos app switcher that uses the apps name to pick the app (a
 
 ## Features:
 - App picking
-- Window picking (Pro)
-- Hiding / quitting modes (Pro)
+- Window picking
+- Hiding / quitting modes
 - List and Radial view
-- Blacklists (Pro)
+- Blacklists
 - Prefix stripping
-- Key Overrides (Pro)
-- App based hotkey (Pro)
+- Key Overrides
+- App based hotkey
 - Customisable window position
 - Customsiable modes
   - Launch apps (added)
@@ -32,11 +32,11 @@ Sxitch is a native macos app switcher that uses the apps name to pick the app (a
 - Multi Open while holding Shift 
 
 ## Sxitch Pricing:
-- $2/mth (after 5 consecutive months I'll send u a discount code for 100% off sxitch, the goal of the subscripion is to let you try the pro version)
+- $2/mth (after 5 consecutive months I'll send u a discount code for 100% off sxitch)
 - $10 (One time payment)
-- Free plan (But missing features)
+- 7-day free trial with every feature included, after which a license is required
 
-[Get Sxitch Pro](https://sxitch.app#download)
+[Get Sxitch](https://sxitch.app#download)
 
 > If you are a contributor, once you hit 3 PRs with a reasonable bug fix / feature added (to Sxitch), you can get Sxitch for free.
 

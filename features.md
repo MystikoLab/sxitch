@@ -118,9 +118,8 @@ Config editing is done via the settings UI, saved on each change.
 
 - Custom `NSStatusItem` with programmatically drawn 512×512 icon (switch/knob/slider)
 - Menu items:
-  - "Sxitch Pro" / "Sxitch Free" (status indicator)
+  - "Sxitch Pro" / "Free trial · N days left" / "Trial ended" (status indicator; opens https://sxitch.app/#pricing without a license)
   - Version display
-  - "Get Pro" (free only, opens https://sxitch.app/#pricing)
   - "Show" (opens switcher)
   - "GitHub" (opens repo)
   - "Homepage" (https://sxitch.app)
@@ -134,7 +133,10 @@ Config editing is done via the settings UI, saved on each change.
 - **License activation** — POST to Polar.sh `/v1/customer-portal/license-keys/activate`
 - **License validation** — POST to Polar.sh `/v1/customer-portal/license-keys/validate`
 - **Keychain storage** — Credentials stored via `keyring-core` + `apple-native-keyring-store`
-- **Pro features gated** behind validation:
+- **7-day free trial** — no free tier. The length shown is `TRIAL_DAYS`; the server decides when it ends. Without a license, POST `{"id"}` to `https://sxitch.app/api/trial`, which returns `{"expired", "secondsLeft"}`. The ID is a salted hash of the hardware UUID
+- **Trial checks** — at launch, then on summon at most once an hour; an active trial keeps working for up to 24 hours if the server can't be reached, but never past its end
+- **Locked state** — with no license and no active trial, the switcher and all hotkeys show a buy / enter key prompt; Settings stays reachable
+- **Gated** behind a license or active trial — the whole switcher, including:
   - App mode switching (Quit/Hide)
   - Quit and Hide apps
   - Key overrides
