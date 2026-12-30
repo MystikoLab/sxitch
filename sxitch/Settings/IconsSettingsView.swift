@@ -69,7 +69,7 @@ struct IconsSettingsView: View, SettingsTab {
                 }
                 HStack {
                     Toggle("Show app name", isOn: $showName)
-                    SettingInfoTip(text: "The name under each icon in the Grid and Circle layouts. List layouts always show names.")
+                    SettingInfoTip(text: "The name under each icon in every layout but the lists. List layouts always show names.")
                 }
                 Picker("Name size", selection: $nameFont) {
                     ForEach(IconNameFont.allCases, id: \.rawValue) { font in
@@ -103,7 +103,7 @@ struct IconsSettingsView: View, SettingsTab {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Spacing")
-                        SettingInfoTip(text: "Gap between icons in the Grid layout, and row padding in List layouts.")
+                        SettingInfoTip(text: "Gap between icons in the Grid layout, between apps on a swatch, and row padding in List layouts.")
                         Spacer()
                         Text("\(Int(spacing))pt")
                             .foregroundStyle(.secondary)
@@ -238,10 +238,10 @@ private struct IconStyleShowcase: View {
         }
     }
 
-    /// Matches how the real switcher draws its panel; Circle floats free.
+    /// Matches how the real switcher draws its panel; some layouts float free.
     @ViewBuilder
     private var panel: some View {
-        if layoutStyle == "circle" {
+        if LayoutStyle.floatsFree(layoutStyle) {
             layoutContent
         } else {
             layoutContent
@@ -268,6 +268,10 @@ private struct IconStyleShowcase: View {
             ListAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: selection)
         case "circle":
             CircleAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: selection)
+        case LayoutStyle.arc:
+            ArcAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: selection)
+        case LayoutStyle.swatches:
+            SwatchesAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: selection)
         default:
             GridAppLayout(apps: apps, typed: "", onTap: { _ in }, selection: selection)
         }

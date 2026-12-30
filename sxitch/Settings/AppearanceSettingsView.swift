@@ -90,7 +90,7 @@ struct AppearanceSettingsView: View, SettingsTab {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Radial selection opacity")
-                        SettingInfoTip(text: "How strongly the keyboard-selected app is highlighted in the radial layout, which shows the selection as a tinted background instead of an outline.")
+                        SettingInfoTip(text: "How strongly the keyboard-selected app is highlighted in the Circle and Arc layouts, which show the selection as a tinted background instead of an outline.")
                         Spacer()
                         Text("\(Int((radialSelectionOpacity * 100).rounded()))%")
                             .foregroundStyle(.secondary)

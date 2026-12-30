@@ -282,7 +282,7 @@ func setupAutoSelect() {
 
 Open/close animation styles live in **`Core/SwitcherAnimation.swift`** as the `SwitcherAnimation` enum (`fade`, `slide`, `drop`, `scale`, `oneByOne`). "Default" is the label users see for `fade`. Panel entrance/exit motion is driven at the NSWindow level (`AppDelegate.prepareOpenAnimation` / `playOpenAnimation` / `closeWindowAnimated`) — not via SwiftUI transitions, which race with the panel's first composited frame.
 
-`oneByOne` is the exception: the panel only fades, while **`Core/SwitcherReveal.swift`** brings the apps in one at a time. A display link moves a single clock that every cell (`.revealed(rank:)`), radial arc (`RevealingArc`) and grid or list panel (`.revealingPanel`) reads. `presentSwitcher` hides the apps before the panel is revealed, and input that keeps the switcher open (typing, arrows, mouse selection, mode changes) must snap the reveal to its end with `completeOpenReveal`. A new layout must rank its apps with `RevealOrder.ranks` and apply `.revealed(rank:)` before `.navigationPoint`.
+`oneByOne` is the exception: the panel only fades, while **`Core/SwitcherReveal.swift`** brings the apps in one at a time. A display link moves a single clock that every cell (`.revealed(rank:)`), radial arc (`RevealingArc`) and grid or list panel (`.revealingPanel`) reads. `presentSwitcher` hides the apps before the panel is revealed, and input that keeps the switcher open (typing, arrows, mouse selection, mode changes) must snap the reveal to its end with `completeOpenReveal`. A new layout must rank its apps with `RevealOrder.ranks` and apply `.revealed(rank:)` before `.navigationPoint`. If several apps share a turn, as in Swatches, `AppDelegate.revealTurnCount` has to count the turns; if the layout reorders the apps, `ContentView.filteredEntries` and `AppDelegate.keyboardSelectableNames` must use the same order. Layouts that draw their own glass go in `LayoutStyle.floatsFree`.
 
 To add a style:
 
@@ -312,7 +312,7 @@ Settings keys (all user-configurable in Settings → Animation):
 Core/                    → AppMode, AppState, AppDelegate, models, SwitcherAnimation
 Theme/                   → ModeTheme (central mode styling)
 Views/                   → ContentView, RunningApp cells, WindowPicker
-Views/Layouts/           → Grid, List, Circle (add yours here)
+Views/Layouts/           → Grid, List, Circle, Arc, Swatches (add yours here)
 Settings/                → SettingsView + one file per tab
 ```
 

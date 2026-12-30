@@ -67,13 +67,11 @@ enum WindowPreviewSettings {
 
     /// Usable size of the screen the switcher opens on.
     static var screenSize: CGSize {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        return screen?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        NSScreen.underMouse?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
     }
 
-    /// Only the grid shows thumbnails: list rows get too tall and radial
-    /// rings are too cramped.
+    /// Only the grid shows thumbnails: list rows get too tall, radial rings
+    /// are too cramped and swatches would get too wide.
     static func layoutSupportsPreviews(_ style: String) -> Bool {
         style == "grid"
     }

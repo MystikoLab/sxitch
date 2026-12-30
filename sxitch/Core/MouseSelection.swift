@@ -16,6 +16,8 @@ enum MouseSelectionSettings {
         ("list", "List"),
         ("circle", "Circle"),
         ("scrollList", "Scrollable List"),
+        (LayoutStyle.arc, "Arc"),
+        (LayoutStyle.swatches, "Swatches"),
     ]
 
     static func layoutKey(_ style: String) -> String {
