@@ -17,6 +17,15 @@ class AppState: ObservableObject {
     /// Lowercased names of the entries queued while the multi-open modifier
     /// is held, in selection order. Runs (and empties) on release.
     @Published var multiOpenQueue: [String] = []
+    /// The typed filter a closing panel keeps showing, so clearing `typed`
+    /// doesn't bring the other apps back while it animates out.
+    @Published var closingFilter: String?
+    /// Same for the custom mode it was showing.
+    @Published var closingModeID: String?
+    var displayedModeID: String? {
+        closingModeID ?? activeModeID
+    }
+
     /// On-screen positions of the selectable items, reported by the current
     /// layout for arrow-key and mouse navigation. Not published: only read on input.
     var navigationLayout = NavigationLayout()

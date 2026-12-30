@@ -13,6 +13,8 @@ struct GridAppLayout: View {
     /// goes through `WindowPreviewSettings.width`.
     @AppStorage(WindowPreviewSettings.sizeKey) private var previewSize = WindowPreviewSize.medium.rawValue
 
+    @AppStorage(RevealSettings.orderKey) private var revealOrder: RevealOrder = .firstToLast
+
     private var activePreviewWidth: CGFloat? {
         previewsEnabled && WindowPreviewSettings.isActive
             ? WindowPreviewSettings.width : nil
@@ -37,10 +39,11 @@ struct GridAppLayout: View {
     }
 
     var body: some View {
+        let ranks = revealOrder.ranks(lines: chunkedApps.map(\.count))
         VStack(spacing: iconStyle.spacing) {
             ForEach(chunkedApps.indices, id: \.self) { rowIndex in
                 HStack(spacing: iconStyle.spacing) {
-                    ForEach(chunkedApps[rowIndex], id: \.id) { app in
+                    ForEach(Array(chunkedApps[rowIndex].enumerated()), id: \.element.id) { index, app in
                         RunningAppCell(
                             app: app,
                             depth: typed.count,
@@ -49,6 +52,7 @@ struct GridAppLayout: View {
                             previewWidth: activePreviewWidth,
                             hasSelection: selection != nil
                         )
+                        .revealed(rank: ranks[rowIndex][index])
                         .navigationPoint(app.appName.lowercased())
                     }
                 }

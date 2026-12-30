@@ -9,6 +9,7 @@ struct CircleAppLayout: View {
     @Environment(\.modeTheme) var modeTheme
     @Environment(\.iconStyle) private var iconStyle
     @AppStorage("keyboardNavigationEnabled") private var keyboardNavigationEnabled = true
+    @AppStorage(RevealSettings.orderKey) private var revealOrder: RevealOrder = .firstToLast
 
     /// Slot size tracks the icon: a 60pt icon plus room for the badge,
     /// selection outline and name.
@@ -66,9 +67,10 @@ struct CircleAppLayout: View {
     }
 
     var body: some View {
+        let ranks = revealOrder.ranks(rings: rings.map(\.count))
         ZStack {
             ForEach(rings.indices, id: \.self) { ringIndex in
-                ringView(apps: rings[ringIndex], radius: ringRadii[ringIndex])
+                ringView(apps: rings[ringIndex], radius: ringRadii[ringIndex], ranks: ranks[ringIndex])
             }
         }
         .frame(width: overallDiameter, height: overallDiameter)
@@ -81,7 +83,7 @@ struct CircleAppLayout: View {
     }
 
     @ViewBuilder
-    private func ringView(apps ringApps: [any SwitchableApp], radius r: CGFloat) -> some View {
+    private func ringView(apps ringApps: [any SwitchableApp], radius r: CGFloat, ranks: [Int]) -> some View {
         let count = ringApps.count
         let totalAngle: Double = count >= 4 ? (2 * .pi) : .pi
         let startAngle: Double = -.pi / 2 - totalAngle / 2
@@ -91,13 +93,15 @@ struct CircleAppLayout: View {
         ZStack {
             // One arc per ring filled once, so the material samples the
             // backdrop as a single surface instead of tinting per slot.
-            let lastAngle = startAngle + Double(max(count - 1, 0)) / Double(segments) * totalAngle
-            Color.clear.glassSurface(in: ArcSegment(
+            RevealingArc(
+                ranks: ranks,
+                pivot: revealOrder.pivot(of: count),
                 innerRadius: r - appCircleSize / 2,
                 outerRadius: r + appCircleSize / 2,
-                startAngle: Angle(radians: startAngle - spacing / 2),
-                endAngle: Angle(radians: lastAngle + spacing / 2)
-            ), edgeSoftness: ringEdgeSoftness)
+                startAngle: startAngle,
+                spacing: spacing,
+                edgeSoftness: ringEdgeSoftness
+            )
 
             ForEach(Array(ringApps.enumerated()), id: \.element.id) { index, app in
                 let t = Double(index) / Double(segments)
@@ -115,6 +119,7 @@ struct CircleAppLayout: View {
                     selectionStyle: .fill,
                     hasSelection: selection != nil
                 )
+                .revealed(rank: ranks[index])
                 .navigationPoint(app.appName.lowercased())
                 .offset(x: x, y: y)
             }

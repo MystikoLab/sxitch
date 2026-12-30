@@ -8,12 +8,14 @@ struct ScrollableListAppLayout: View {
     var selection: String?
 
     @Environment(\.hoveredSelection) private var hoveredSelection
+    @AppStorage(RevealSettings.orderKey) private var revealOrder: RevealOrder = .firstToLast
 
     var body: some View {
+        let ranks = revealOrder.ranks(lines: [apps.count])[0]
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(apps, id: \.id) { app in
+                    ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                         RunningAppListCell(
                             app: app,
                             depth: typed.count,
@@ -21,6 +23,7 @@ struct ScrollableListAppLayout: View {
                             isSelected: isSelected(app),
                             hasSelection: selection != nil
                         )
+                        .revealed(rank: ranks[index])
                         .id(app.id)
                         .navigationPoint(app.appName.lowercased())
                     }
