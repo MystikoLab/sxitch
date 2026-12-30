@@ -29,7 +29,7 @@ final class SwitcherHostingView: NSHostingView<ContentView> {
         let newSize = fittingSize
         guard newSize.width > 0, newSize.height > 0,
               let window, window.contentView != nil,
-              window.frame.size != newSize
+              !window.frame.size.fits(newSize)
         else { return }
         // Defer one tick: fires after layout settles, coalesces several
         // passes in a single frame, and keeps setFrame out of the live
@@ -40,6 +40,15 @@ final class SwitcherHostingView: NSHostingView<ContentView> {
             handler()
             isResizing = false
         }
+    }
+}
+
+private extension NSSize {
+    /// Whether a panel of this size already fits `content`. AppKit rounds
+    /// fractional content down where `fittingSize` rounds it up, so chasing
+    /// that last point would resize the panel back and forth forever.
+    func fits(_ content: NSSize) -> Bool {
+        abs(width - content.width) <= 1 && abs(height - content.height) <= 1
     }
 }
 
@@ -1435,7 +1444,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let newSize = hostingView.fittingSize
         let currentFrame = window.frame
         guard newSize.width > 0, newSize.height > 0,
-              currentFrame.size != newSize
+              !currentFrame.size.fits(newSize)
         else { return }
         // Resolve the re-anchored origin for the new size first so resize and
         // repositioning land in the same frame instead of snapping, then jumping.
@@ -1478,12 +1487,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let contentView = SwitcherHostingView(
             rootView: ContentView(appState: appState, appDelegate: self)
         )
-        // resizeWindowToFit() is the panel's only sizer. Left to its default
-        // sizing options the hosting view also drives the window through
-        // constraints, which can disagree with fittingSize by a point; the
-        // two then fight every frame and anything anchored to the content
-        // (an open context menu) creeps.
-        contentView.sizingOptions = []
+        // resizeWindowToFit() sizes the panel, so the default minimum and
+        // maximum size constraints are left out. The intrinsic size has to
+        // stay: without it fittingSize is always zero, and the panel keeps
+        // its old height when scrolling content (the window picker) swaps in.
+        contentView.sizingOptions = [.intrinsicContentSize]
         contentView.resizeHandler = { [weak self] in
             self?.resizeWindowToFit()
         }

@@ -10,10 +10,20 @@ import Security
 
 let APP_NAME = "Sxitch"
 private let POLAR_API_BASE = "https://api.polar.sh/v1/customer-portal/license-keys"
+private let SXITCH_API_BASE = "https://sxitch.app/api/license"
+/// Keys sold through Stripe start with this. All other keys were sold through Polar.
+private let STRIPE_KEY_PREFIX = "SX2-"
 let LICENSE_INFO_URL = "https://sxitch.app/api/license-info"
 private let ORGANIZATION_ID = "a2f08c52-6a41-4dc1-9b56-a5ea683b37b3"
 
-struct PolarKeyActivationReq: Encodable {
+/// The server that issued this key. Both accept the same requests and return
+/// the fields decoded below.
+private func licenseApiBase(for key: String) -> String {
+    let normalized = key.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    return normalized.hasPrefix(STRIPE_KEY_PREFIX) ? SXITCH_API_BASE : POLAR_API_BASE
+}
+
+struct LicenseActivationReq: Encodable {
     let key: String
     let organizationId: String
     let label: UUID
@@ -30,7 +40,7 @@ struct LicenseKey: Decodable {
     let key: String
 }
 
-struct PolarKeyActivationRes: Decodable {
+struct LicenseActivationRes: Decodable {
     let id: String
     let licenseKeyId: String
     let label: String
@@ -44,7 +54,7 @@ struct PolarKeyActivationRes: Decodable {
     }
 }
 
-struct PolarKeyValidateReq: Encodable {
+struct LicenseValidateReq: Encodable {
     let key: String
     let organizationId: String
     let activationId: String
@@ -56,42 +66,8 @@ struct PolarKeyValidateReq: Encodable {
     }
 }
 
-struct Activation: Decodable {
-    let id: String
-    let licenseKeyId: String
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case licenseKeyId = "license_key_id"
-    }
-}
-
-struct PolarKeyValidateRes: Decodable {
-    let id: String
-    let organizationId: String
-    let benefitId: String
+struct LicenseValidateRes: Decodable {
     let status: String
-    let limitActivations: UInt32?
-    let usage: UInt32
-    let limitUsage: UInt32?
-    let validations: UInt32
-    let lastValidatedAt: String?
-    let expiresAt: String?
-    let activation: Activation?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case organizationId = "organization_id"
-        case benefitId = "benefit_id"
-        case status
-        case limitActivations = "limit_activations"
-        case usage
-        case limitUsage = "limit_usage"
-        case validations
-        case lastValidatedAt = "last_validated_at"
-        case expiresAt = "expires_at"
-        case activation
-    }
 }
 
 struct LicenseInfoReq: Encodable {
@@ -105,13 +81,13 @@ struct LicenseInfo: Decodable {
 }
 
 func activateKey(key: String) async throws -> Bool {
-    let reqBody = PolarKeyActivationReq(
+    let reqBody = LicenseActivationReq(
         key: key,
         organizationId: ORGANIZATION_ID,
         label: UUID()
     )
 
-    guard let url = URL(string: "\(POLAR_API_BASE)/activate") else {
+    guard let url = URL(string: "\(licenseApiBase(for: key))/activate") else {
         return false
     }
 
@@ -126,7 +102,7 @@ func activateKey(key: String) async throws -> Bool {
         return false
     }
 
-    let body = try JSONDecoder().decode(PolarKeyActivationRes.self, from: data)
+    let body = try JSONDecoder().decode(LicenseActivationRes.self, from: data)
 
     let actId = body.id
     let licenseKeyId = body.licenseKey.key
@@ -144,13 +120,13 @@ func activateKey(key: String) async throws -> Bool {
 }
 
 func validateKey(key: String, activationId: String) async throws -> Bool {
-    let reqBody = PolarKeyValidateReq(
+    let reqBody = LicenseValidateReq(
         key: key.trimmingCharacters(in: .whitespacesAndNewlines),
         organizationId: ORGANIZATION_ID,
         activationId: activationId
     )
 
-    guard let url = URL(string: "\(POLAR_API_BASE)/validate") else {
+    guard let url = URL(string: "\(licenseApiBase(for: key))/validate") else {
         return false
     }
 
@@ -170,21 +146,21 @@ func validateKey(key: String, activationId: String) async throws -> Bool {
     }
     guard (200 ... 299).contains(httpResponse.statusCode) else { return false }
 
-    let body = try JSONDecoder().decode(PolarKeyValidateRes.self, from: data)
+    let body = try JSONDecoder().decode(LicenseValidateRes.self, from: data)
     return body.status == "granted"
 }
 
-/// Frees this device's activation slot on Polar. Uses the public
-/// customer-portal endpoint (no access token); the key + activation ID are
-/// what authorise it. Returns true on 2xx (Polar answers 204).
+/// Frees this device's activation slot. Uses a public endpoint (no access
+/// token); the key + activation ID are what authorise it. Returns true on 2xx
+/// (both servers answer 204).
 func deactivateKey(key: String, activationId: String) async throws -> Bool {
-    let reqBody = PolarKeyValidateReq(
+    let reqBody = LicenseValidateReq(
         key: key.trimmingCharacters(in: .whitespacesAndNewlines),
         organizationId: ORGANIZATION_ID,
         activationId: activationId
     )
 
-    guard let url = URL(string: "\(POLAR_API_BASE)/deactivate") else {
+    guard let url = URL(string: "\(licenseApiBase(for: key))/deactivate") else {
         return false
     }
 

@@ -61,6 +61,15 @@ enum WindowPreviewSettings {
     /// grid wraps.
     static let maxRowWidthFraction: CGFloat = 0.8
 
+    /// Fraction of the screen height the window picker may span before its
+    /// thumbnails scroll.
+    static let maxPickerHeightFraction: CGFloat = 0.75
+
+    /// Usable size of the screen the switcher opens on.
+    static var screenSize: CGSize {
+        NSScreen.underMouse?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+    }
+
     /// Only the grid shows thumbnails: list rows get too tall, radial rings
     /// are too cramped and swatches would get too wide.
     static func layoutSupportsPreviews(_ style: String) -> Bool {

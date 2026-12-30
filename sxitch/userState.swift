@@ -108,7 +108,7 @@ final class userState {
         trialStatus = status
     }
 
-    /// Validates the stored activation against Polar. When the server can't
+    /// Validates the stored activation with the license server. When the server can't
     /// be reached, falls back to the last confirmed result within the grace
     /// period.
     private func validateStoredLicense() async -> Bool {

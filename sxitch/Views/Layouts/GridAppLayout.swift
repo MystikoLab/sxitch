@@ -27,7 +27,7 @@ struct GridAppLayout: View {
     /// A row holds at most 10, or fewer if that many wouldn't fit across the
     /// screen the switcher opens on (wide thumbnails or large icon scales).
     private var maxPerRow: Int {
-        let available = (NSScreen.underMouse?.visibleFrame.width ?? 1440) * WindowPreviewSettings.maxRowWidthFraction
+        let available = WindowPreviewSettings.screenSize.width * WindowPreviewSettings.maxRowWidthFraction
         // Mirrors RunningAppCell's frame: thumbnail + selection reserve (12
         // each side), or the scaled icon cell; then cell padding (12 each
         // side) + HStack spacing.
