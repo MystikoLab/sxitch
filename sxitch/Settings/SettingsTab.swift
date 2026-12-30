@@ -24,6 +24,7 @@ enum RegisteredTabs {
     static let generalTabs: [AnySettingsTab] = [
         AnySettingsTab(id: "app", title: "App", icon: "gear", content: AnyView(AppSettingsView())),
         AnySettingsTab(id: "keyboard", title: "Keyboard", icon: "keyboard", content: AnyView(KeyboardSettingsView())),
+        AnySettingsTab(id: "mouse", title: "Mouse", icon: "computermouse", content: AnyView(MouseSettingsView())),
         AnySettingsTab(
             id: "management", title: "Management & Rules",
             icon: "line.3.horizontal.decrease.circle",

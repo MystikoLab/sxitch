@@ -22,6 +22,11 @@ enum SettingsSearchIndex {
         SettingsSearchEntry(tabID: "keyboard", title: "App Launch Hotkeys", keywords: ["launch", "open app"]),
         SettingsSearchEntry(tabID: "keyboard", title: "Key Overrides", keywords: ["remap", "keys", "custom"]),
 
+        // General › Mouse
+        SettingsSearchEntry(tabID: "mouse", title: "Mouse Selection", keywords: ["cursor", "pointer", "trackpad", "click", "hover", "pie"]),
+        SettingsSearchEntry(tabID: "mouse", title: "Sensitivity", keywords: ["speed", "distance", "cursor", "threshold"]),
+        SettingsSearchEntry(tabID: "mouse", title: "Use Mouse Selection In", keywords: ["layout", "grid", "list", "circle", "window picker"]),
+
         // General › App
         SettingsSearchEntry(tabID: "app", title: "Tab based navigation", keywords: ["keyboard navigation", "tab", "arrow keys", "enter", "return", "selection"]),
         SettingsSearchEntry(tabID: "app", title: "Directional arrow keys", keywords: ["smart arrows", "up", "down", "arrow keys", "radial", "grid", "rows"]),
@@ -55,7 +60,7 @@ enum SettingsSearchIndex {
 
         // Theming › Haptics
         SettingsSearchEntry(tabID: "haptics", title: "Enable haptics", keywords: ["vibration", "disable", "off", "trackpad"]),
-        SettingsSearchEntry(tabID: "haptics", title: "Switcher Feedback", keywords: ["show up", "switch app", "mode", "custom mode", "feedback"]),
+        SettingsSearchEntry(tabID: "haptics", title: "Switcher Feedback", keywords: ["show up", "switch app", "mode", "custom mode", "feedback", "mouse"]),
         SettingsSearchEntry(tabID: "haptics", title: "Onboarding", keywords: ["setup guide", "steps"]),
         SettingsSearchEntry(tabID: "haptics", title: "Pattern", keywords: ["generic", "alignment", "level change", "pattern match"]),
 
