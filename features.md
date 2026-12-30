@@ -133,7 +133,7 @@ Config editing is done via the settings UI, saved on each change.
 
 ## 10. Licensing (Pro via Stripe, older keys via Polar.sh)
 
-- **License server**: `SX2-` keys (sold through Stripe) use `https://sxitch.app/api/license`; all other keys use Polar.sh `/v1/customer-portal/license-keys`
+- **License server**: `SXITCHV2-` keys (sold through Stripe) use `https://sxitch.app/api/license`; all other keys use Polar.sh `/v1/customer-portal/license-keys`
 - **License activation**: POST to `/activate` on the key's license server
 - **License validation**: POST to `/validate` on the key's license server
 - **Keychain storage** — Credentials stored via `keyring-core` + `apple-native-keyring-store`

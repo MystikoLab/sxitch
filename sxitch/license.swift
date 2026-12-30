@@ -12,7 +12,7 @@ let APP_NAME = "Sxitch"
 private let POLAR_API_BASE = "https://api.polar.sh/v1/customer-portal/license-keys"
 private let SXITCH_API_BASE = "https://sxitch.app/api/license"
 /// Keys sold through Stripe start with this. All other keys were sold through Polar.
-private let STRIPE_KEY_PREFIX = "SX2-"
+private let STRIPE_KEY_PREFIX = "SXITCHV2-"
 let LICENSE_INFO_URL = "https://sxitch.app/api/license-info"
 private let ORGANIZATION_ID = "a2f08c52-6a41-4dc1-9b56-a5ea683b37b3"
 
