@@ -99,15 +99,14 @@ struct OnboardingView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .onboardingSummonPressed)) { _ in
             // Pressing the configured summon hotkey on the "try it" step
-            // unlocks the Next button (the tap suppresses the real switcher).
+            // unlocks the Next button; the real switcher opens as well.
             if currentPage == .tutorialBasics && !summonStepReady {
                 withAnimation(.easeOut(duration: 0.4)) {
                     summonStepReady = true
                 }
             }
         }
-        .onChange(of: currentPage) { old, new in
-            userState.shared.layoutDemoActive = new == .tutorialLayout
+        .onChange(of: currentPage) { old, _ in
             if old == .tutorialLayout {
                 NotificationCenter.default.post(name: .onboardingHideSwitcher, object: nil)
             }

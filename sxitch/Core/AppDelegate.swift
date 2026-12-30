@@ -760,13 +760,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         closeWindowAnimated()
     }
 
-    /// True only while the onboarding window is actually on screen. Closing
-    /// the onboarding window mid-run (e.g. with Cmd+W) must restore normal
-    /// summon-hotkey behavior even though "hasCompletedOnboarding" is still
-    /// false at that point.
+    /// True only while the onboarding window is actually on screen.
     private var onboardingWindowOpen: Bool {
         NSApp.windows.contains { window in
             window.identifier?.rawValue == "onboarding" && window.isVisible
+        }
+    }
+
+    /// Every summon hotkey press lands here. The switcher always toggles,
+    /// whether or not onboarding has been finished; while the onboarding
+    /// window is up the press also unlocks its "try it" step.
+    private func handleSummonHotkey() {
+        let onboardingOpen = onboardingWindowOpen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if onboardingOpen {
+                NotificationCenter.default.post(name: .onboardingSummonPressed, object: nil)
+            }
+            if self.window.isVisible {
+                self.closeWindow()
+            } else {
+                self.reapplyWindowBehavior()
+                if onboardingOpen {
+                    userState.shared.demoSwitcherVisible = true
+                }
+                // Key over the onboarding window so typing goes to the switcher.
+                self.presentSwitcher(makeKey: onboardingOpen)
+                Haptics.perform(.showUp)
+            }
         }
     }
 
@@ -2148,32 +2168,8 @@ extension AppDelegate {
             let config = parseModifierConfig()
             let allHeld = modifiersSatisfied(config: config)
             if allHeld, !allModifiersHeldPreviously {
-                // Only while the onboarding window is actually open does the
-                // summon hotkey drive the interactive demos: on the layout
-                // page it toggles the real
-                // switcher, anywhere else it advances the summon-step demo.
-                if onboardingWindowOpen, !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
-                    allModifiersHeldPreviously = false
-                    let canToggleDemoSwitcher = userState.shared.layoutDemoActive
-                    DispatchQueue.main.async {
-                        if canToggleDemoSwitcher {
-                            self.showSwitcherWindow()
-                        } else {
-                            NotificationCenter.default.post(name: .onboardingSummonPressed, object: nil)
-                        }
-                    }
-                    return nil
-                }
                 allModifiersHeldPreviously = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if self.window.isVisible {
-                        self.closeWindow()
-                    } else {
-                        self.reapplyWindowBehavior()
-                        self.presentSwitcher()
-                        Haptics.perform(.showUp)
-                    }
-                }
+                handleSummonHotkey()
                 return nil
             } else if !allHeld {
                 allModifiersHeldPreviously = false
@@ -2264,27 +2260,7 @@ extension AppDelegate {
         if type == .keyDown, savedKeycode != 256, keyCode == Int64(savedKeycode) {
             let config = parseModifierConfig()
             if modifiersSatisfied(config: config) {
-                // Same onboarding hookup as the modifier-only summon above.
-                if onboardingWindowOpen && !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
-                    let canToggleDemoSwitcher = userState.shared.layoutDemoActive
-                    DispatchQueue.main.async {
-                        if canToggleDemoSwitcher {
-                            self.showSwitcherWindow()
-                        } else {
-                            NotificationCenter.default.post(name: .onboardingSummonPressed, object: nil)
-                        }
-                    }
-                    return nil
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if self.window.isVisible {
-                        self.closeWindow()
-                    } else {
-                        self.reapplyWindowBehavior()
-                        self.presentSwitcher()
-                        Haptics.perform(.showUp)
-                    }
-                }
+                handleSummonHotkey()
                 return nil
             }
         }

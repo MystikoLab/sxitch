@@ -76,9 +76,9 @@ func sampleRunningApps(max: Int) -> [SwitcherAppSample] {
 
 // MARK: - Summon demo (interactive)
 
-/// "Try pressing your hotkey", pressing it unlocks the Next button
-/// of launching the switcher (see the AppDelegate suppression during
-/// onboarding). Text reflects the user's configured hotkey.
+/// "Try pressing your hotkey", pressing it unlocks the Next button (the
+/// real switcher opens too, see `AppDelegate.handleSummonHotkey`). Text
+/// reflects the user's configured hotkey.
 struct SummonDemoView: View {
     var hotkeyDescription: String
     var keycapLabel: String
