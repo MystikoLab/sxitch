@@ -2,7 +2,16 @@ import Combine
 import SwiftUI
 
 class AppState: ObservableObject {
-    @Published var typed: String = ""
+    @Published var typed: String = "" {
+        didSet {
+            if typed.isEmpty {
+                typedKeys = TypedKeys()
+            }
+        }
+    }
+
+    /// The key presses behind `typed`; cleared along with it.
+    private(set) var typedKeys = TypedKeys()
     @Published var depth: Int = 0
     @Published var mode: AppMode = .normal
     @Published var activeModeID: String? = nil
@@ -29,4 +38,10 @@ class AppState: ObservableObject {
     /// On-screen positions of the selectable items, reported by the current
     /// layout for arrow-key and mouse navigation. Not published: only read on input.
     var navigationLayout = NavigationLayout()
+
+    func setTyped(_ keys: TypedKeys) {
+        typedKeys = keys
+        typed = keys.text
+        depth = typed.count
+    }
 }

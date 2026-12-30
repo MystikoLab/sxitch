@@ -13,6 +13,7 @@ struct KeyboardSettingsView: View, SettingsTab {
     @State private var overrides: [String: String] = UserDefaults.standard.keyOverrides
     @State private var newOverrideOriginal: String = ""
     @State private var newOverrideTo: String = ""
+    @AppStorage(LayoutFallbackSettings.enabledKey) private var layoutFallbackEnabled = true
 
     var body: some View {
         Form {
@@ -48,6 +49,14 @@ struct KeyboardSettingsView: View, SettingsTab {
                 InfoTipHeader(
                     title: "Mode Hotkeys",
                     tip: "While the switcher is open, the shortcut toggles the corresponding action mode."
+                )
+            }
+            Section {
+                Toggle("Match Latin names on any keyboard layout", isOn: $layoutFallbackEnabled)
+            } header: {
+                InfoTipHeader(
+                    title: "Keyboard Layouts",
+                    tip: "When what you type matches nothing on a layout like Russian, Greek or Hebrew, the same keys are read in your last used Latin layout instead."
                 )
             }
             MultiOpenSettingsSection()
