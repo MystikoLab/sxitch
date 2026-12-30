@@ -218,7 +218,7 @@ struct AccountSettingsView: View, SettingsTab {
                         }
                     }
                     .padding(.vertical, 4)
-                    Button(action: { openURL("https://buy.polar.sh/polar_cl_KHE76N1u71k4CQZMxjSlJDS9Ylh1gOI2p89z74ZxJ5c") }) {
+                    Button(action: { openURL(PRICING_URL) }) {
                         VStack(spacing: 2) {
                             Text("Buy Once")
                                 .font(.headline)

@@ -129,10 +129,11 @@ Config editing is done via the settings UI, saved on each change.
   - "Quit Sxitch" (Cmd+Q)
 - Tray icon visibility toggleable from Settings
 
-## 10. Licensing (Pro via Polar.sh)
+## 10. Licensing (Pro via Stripe, older keys via Polar.sh)
 
-- **License activation** — POST to Polar.sh `/v1/customer-portal/license-keys/activate`
-- **License validation** — POST to Polar.sh `/v1/customer-portal/license-keys/validate`
+- **License server**: `SX2-` keys (sold through Stripe) use `https://sxitch.app/api/license`; all other keys use Polar.sh `/v1/customer-portal/license-keys`
+- **License activation**: POST to `/activate` on the key's license server
+- **License validation**: POST to `/validate` on the key's license server
 - **Keychain storage** — Credentials stored via `keyring-core` + `apple-native-keyring-store`
 - **7-day free trial** — no free tier. The length shown is `TRIAL_DAYS`; the server decides when it ends. Without a license, POST `{"id"}` to `https://sxitch.app/api/trial`, which returns `{"expired", "secondsLeft"}`. The ID is a salted hash of the hardware UUID
 - **Trial checks** — at launch, then on summon at most once an hour; an active trial keeps working for up to 24 hours if the server can't be reached, but never past its end
